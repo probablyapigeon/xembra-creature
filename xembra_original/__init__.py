@@ -1,0 +1,1 @@
+"""Local snapshot of MoM/XEMBRA/modules. See XEMBRA_INVENTORY.md."""
