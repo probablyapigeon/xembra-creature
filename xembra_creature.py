@@ -2293,7 +2293,7 @@ def novelty_reaction(score):
 # -----------------------------
 # MAIN LOOP
 # -----------------------------
-print("Xembra | United | Qwen off | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
+print("Xembra | United Expanded | Qwen off | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
 while True:
     user_input = input("\nYou: ")
 
@@ -2341,6 +2341,8 @@ while True:
         print("Xembra:",conversation.reply(user_input, WORD_MEANINGS, mind.mood, None, math_checked=True))
         continue
     mind.advance(user_input,curiosity)
+    curiosity=mind.e["curiosity"]
+    energy=mind.dynamics.energy
     # Collect all possible reactions
     candidates = []
 

@@ -1,0 +1,29 @@
+# ============================================================
+# Neon‑Entropy CLI Color Utilities
+# ============================================================
+
+class Colors:
+    RESET = "\033[0m"
+
+    CYAN = "\033[96m"
+    MAGENTA = "\033[95m"
+    PURPLE = "\033[35m"
+    BLUE = "\033[94m"
+    GREEN = "\033[92m"
+    YELLOW = "\033[93m"
+    RED = "\033[91m"
+
+def entropy_color(entropy: float) -> str:
+    """
+    Maps entropy to neon‑entropy color gradients.
+    """
+    if entropy < 0.5:
+        return Colors.CYAN
+    elif entropy < 1.0:
+        return Colors.BLUE
+    elif entropy < 1.5:
+        return Colors.PURPLE
+    elif entropy < 2.0:
+        return Colors.MAGENTA
+    else:
+        return Colors.RED

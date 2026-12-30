@@ -164,6 +164,8 @@ class Conversation:
         if text.strip().lower() in ("/chat on", "/chat off"):
             self.enabled = text.strip().lower().endswith("on")
             return "Qwen on." if self.enabled else "Native conversation on. Qwen off."
+        if text.lower().strip().startswith("/forget "):
+            self.mind.dynamics.forget(text.strip()[8:].strip().lower())
         if not text.strip().startswith("/"):
             if not math_checked:
                 self.mind.advance(text)
@@ -172,11 +174,17 @@ class Conversation:
         answer = None
         if not self.enabled:
             self.concepts.refresh(memory)
-            answer = self.social(text,memory,mood,bond) or self.native.respond(text,memory) or self.reader.reply(text)
+            answer = (self.mind.dynamics.greeting(text.lower().strip().rstrip("!?.")) or
+                      self.social(text,memory,mood,bond) or self.native.respond(text,memory)
+                      or self.reader.reply(text))
         elif text.lower().startswith("/forget "):
             self.native.respond(text,memory)
         if not answer:
             answer = self.concepts.respond(text, memory, vocabulary)
+            if answer and answer.startswith("I learned that ") and " means " in text.lower():
+                word=text.lower().split(" means ",1)[0].strip()
+                if word in memory:
+                    self.mind.dynamics.learned(word)
             if not self.enabled:
                 answer = self.native.after(text,memory,answer)
         if not answer and not self.enabled and (text.strip().endswith("?") or re.match(

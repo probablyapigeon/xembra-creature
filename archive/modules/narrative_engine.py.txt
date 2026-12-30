@@ -1,0 +1,112 @@
+# ============================================================
+# XEMBRA Hybrid Narrative Engine (D1 Full Fusion)
+# ============================================================
+
+from modules.xembra_expressive import expressive_response
+from modules.reaction_generator import generate_reaction
+from modules.internal_thought import generate_internal_thought
+from modules.autonomous_thought import autonomous_thought
+from modules.drift_speech import drift_speech
+from modules.dream_speech import dream_speech
+from modules.identity_llm_narration import identity_narration
+from modules.world_state_engine import WorldStateEngine
+
+import random
+
+
+def generate_narrative(kernel, emotion, identity, memory, world_state, user_input):
+
+    # ------------------------------------------------------------
+    # Normalize identity fields (identity is a dict)
+    # ------------------------------------------------------------
+    persona = identity.get("persona", "default")
+    drift_value = identity.get("drift", 0.0)
+    coherence = identity.get("self_coherence", 0.5)
+    sleep_state = identity.get("sleep_state", "awake")
+    traits = identity.get("traits", {})
+
+    # ------------------------------------------------------------
+    # Kernel fields (kernel is a class object)
+    # ------------------------------------------------------------
+    entropy_value = getattr(kernel, "entropy", 0.0)
+    energy_value = getattr(kernel, "energy", 0.0)
+
+    # ------------------------------------------------------------
+    # 1. Expressive Reaction
+    # ------------------------------------------------------------
+    expressive = expressive_response(user_input, emotion["mood"])
+
+    # ------------------------------------------------------------
+    # 2. Behavioral Reaction
+    # ------------------------------------------------------------
+    reaction = generate_reaction(user_input, emotion["mood"], persona)
+
+    # ------------------------------------------------------------
+    # 3. Internal Thought
+    # ------------------------------------------------------------
+    class DummyLearning:
+        entropy = getattr(kernel, "entropy", 0.0)
+        def get_recent_word(self):
+            return user_input.split()[0] if user_input else "word"
+
+    dummy_learning = DummyLearning()
+
+    internal = generate_internal_thought(
+        identity,            # identity_state dict
+        dummy_learning,      # learning engine with entropy + recent_word
+        emotion["mood"],     # mood
+        emotion["curiosity"] # curiosity
+    )
+
+    # ------------------------------------------------------------
+    # 4. Drift Speech
+    # ------------------------------------------------------------
+    drift = drift_speech(drift_value, emotion["curiosity"])
+
+    # ------------------------------------------------------------
+    # 5. Dream Surrealism
+    # ------------------------------------------------------------
+    if entropy_value > 1.2:
+        dream = dream_speech(energy_value, emotion["curiosity"])
+    else:
+        dream = ""
+
+    # ------------------------------------------------------------
+    # 6. Identity Narration
+    # ------------------------------------------------------------
+    identity_line = identity_narration({
+        "drift": drift_value,
+        "entropy": entropy_value,
+        "coherence": coherence,
+        "sleep_state": sleep_state,
+        "traits": traits
+    })
+
+    # ------------------------------------------------------------
+    # 7. World-State Context
+    # ------------------------------------------------------------
+    world_line = world_state.describe()
+
+    # ------------------------------------------------------------
+    # 8. Autonomous Thought
+    # ------------------------------------------------------------
+    auto = autonomous_thought(energy_value, emotion["curiosity"])
+
+    # ------------------------------------------------------------
+    # 9. Fusion Layer
+    # ------------------------------------------------------------
+    components = [
+        expressive,
+        reaction,
+        internal,
+        drift,
+        dream,
+        identity_line,
+        world_line,
+        auto
+    ]
+
+    components = [c for c in components if c and len(c.strip()) > 0]
+    random.shuffle(components)
+
+    return " ".join(components).strip()

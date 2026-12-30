@@ -1,4 +1,4 @@
-﻿# Xembra United
+# Xembra United
 
 A Windows terminal companion that speaks aloud, learns definitions, and explains simple conclusions from what you teach it. Native mode runs locally with Qwen off.
 
@@ -48,6 +48,24 @@ Xembra follows the chain from Pip to birds. A direct exception overrides the inh
 | `/math`, `/steps` | See examples or review the previous calculation |
 | `/chat on`, `/chat off` | Toggle optional local Ollama fallback using `qwen3:4b-instruct` |
 
+## Expanded systems
+
+See [the 100-module inventory](MODULES.md) for the 64 connected modules and 36 archived alternatives. Type /systems in the terminal.
+
+| Try | Result |
+| --- | --- |
+| /growth or /energy | Inspect energy, simulated growth, memory depth, tone and the QT vector |
+| /reflect then /thought | Run one reflection and inspect its inner thought |
+| /auto on or /auto off | Opt into one reflection on eligible conversation turns, or stop. Off at startup |
+| /recall and /journal | Read session echoes and recent memory summaries |
+| /interests and /vocabulary | Inspect recent longer words and a reflection on explicitly taught vocabulary |
+| /style warm then /story | Generate a short stylized reaction. Use /style for choices |
+| /scene and /self | Describe the inferred scene or identity |
+| /veridis | Preview Veridis Quo with a spectrum display |
+| /simulate | Advance a separate fictional simulation one step |
+
+New energy, style, growth and numeric cognitive state persist across restarts. Session echoes and generated thoughts do not. Reflection can adjust simulated personality. It does not turn generated text into a taught fact.
+
 ## How it works
 
 The speaking creature combines seven governors with identity, learning, personality drift, goals, dreams, world state and kernel diagnostics. Native conversation uses rules, a dependency parser, a local semantic encoder and a SQLite knowledge graph. It understands a subset of English. Hypotheses and semantic matches can be wrong. The emotional state is a simulation. Speech uses Windows SAPI.
@@ -59,7 +77,8 @@ Data stays under `%LOCALAPPDATA%\XembraUnited`. This is a fresh profile. Saved l
 After setup, run the following from PowerShell. These scripts use temporary or in-memory lesson databases.
 
 ```powershell
-.\.venv\Scripts\python.exe test_united.py
+.\.venv\Scripts\python.exe test_expanded.py
+.\\.venv\\Scripts\\python.exe test_united.py
 .\.venv\Scripts\python.exe test_xembra_native.py
 .\.venv\Scripts\python.exe test_xembra_math.py
 ```

@@ -1,0 +1,57 @@
+"""Pluggable adapter for XEMBRA narrative backends.
+
+Supports:
+- "gemma": the local compose_narrative implementation
+- "openai": calls modules.xembra_llm.narrative_from_state (requires OPENAI_API_KEY)
+
+Usage:
+  adapter = XembraAdapter()
+  line = adapter.generate(state, backend="openai", fallback=local_line)
+"""
+from typing import Optional
+
+
+class XembraAdapter:
+    def __init__(self):
+        # Lazy imports to avoid hard dependency errors in environments without openai
+        self._has_openai_impl = None
+
+    def _has_openai(self) -> bool:
+        if self._has_openai_impl is None:
+            try:
+                import modules.xembra_llm as _llm  # noqa: F401
+                self._has_openai_impl = True
+            except Exception:
+                self._has_openai_impl = False
+        return self._has_openai_impl
+
+    def generate(self, state, backend: str = "gemma", fallback: Optional[str] = None) -> str:
+        """Generate a single narrative line from a given backend.
+
+        If backend is 'gemma' the local generator is used. If 'openai' is
+        requested but unavailable or fails, the function returns `fallback` if
+        provided, otherwise falls back to the local gemma generator.
+        """
+        backend = (backend or "gemma").lower()
+
+        if backend == "gemma":
+            # Local generator
+            try:
+                from modules.xembra_narrative import compose_narrative
+                return compose_narrative(state)
+            except Exception:
+                # As a last resort, use the provided fallback or a minimal string
+                return fallback or ""
+
+        if backend == "openai":
+            if not self._has_openai():
+                return fallback or self.generate(state, backend="gemma")
+            try:
+                from modules.xembra_llm import narrative_from_state
+                return narrative_from_state(state)
+            except Exception:
+                # If OpenAI call fails, fall back
+                return fallback or self.generate(state, backend="gemma")
+
+        # Unknown backend: defer to fallback or gemma
+        return fallback or self.generate(state, backend="gemma")

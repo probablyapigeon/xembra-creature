@@ -1,5 +1,6 @@
 """Connect the original MoM engines to the speaking creature without a second chat loop."""
 import json
+from xembra_dynamics import Dynamics
 import re
 import numpy as np
 from xembra_original.context_governor import ContextGovernor
@@ -69,6 +70,8 @@ class Mind:
             self.novelty=data["novelty"]
             self.dream.state.update(data["dream"])
 
+        self.dynamics=Dynamics(self,data.get("dynamics",{}) if row else {})
+
     def attach(self,**states):
         for name,current in states.items():
             for key,value in self.creature.get(name,{}).items():
@@ -80,7 +83,7 @@ class Mind:
         # Keep raw dialogue, world cues and learning fragments in RAM only.
         numeric={name:{k:v for k,v in state.items() if type(v) in (float,int)
                        and k not in ("last_seen","last_interaction")} for name,state in self.creature.items()}
-        data=dict(creature=numeric,emotion=self.e,identity={**self.identity.state,"evolution_history":[]},
+        data=dict(dynamics=self.dynamics.snapshot(),creature=numeric,emotion=self.e,identity={**self.identity.state,"evolution_history":[]},
                   personality=self.personality.traits,goals={**self.goals.state,"history":[]},
                   entropy=self.learning.entropy,kernel=self.kernel.K_t.tolist(),
                   turns=self.turns,timeline=self.timeline.timeline[-20:],rq=self.rq,
@@ -99,6 +102,10 @@ class Mind:
     def inspect(self,text):
         q=text.strip().lower().rstrip("?.!")
         i=self.identity.state
+        if q.startswith("/"):
+            result=self.dynamics.command(q)
+            if result is not None:
+                return result
         if q in ("/mind","/brain"):
             return (f"Turn {self.turns} | {self.mood} {self.e['mood']}/100 | curiosity {self.e['curiosity']:.0f} | "
                     f"coherence {i['coherence']:.2f} | drift {i['drift']:.2f} | {self.dream.state['mode']} | "
@@ -124,7 +131,7 @@ class Mind:
             return "\n".join(self.timeline.timeline[-8:]) or "No turns yet."
         if q=="/engines":
             return ("Governors: emotion, context, social, topic, semantics, memory, math. "
-                    "Try /mind /emotion /bond /identity /goals /world /dream /kernel /timeline. "
+                    "Try /systems /mind /emotion /bond /identity /goals /world /dream /kernel /timeline. "
                     "Math runs in the isolated calculator. Reading notes stay in this session.")
 
     def math_reply(self,calculator,text):
@@ -185,6 +192,7 @@ class Mind:
             self.event=self.world.generate_event(self.signal)
             if self.event:
                 self.flags.append("scene")
+        self.dynamics.tick(text)
         if not self.flags:
             self.flags.append("conversation")
         self.timeline.add(f"{self.turns}. {', '.join(self.flags)} | mood {self.e['mood']} | coherence {i['coherence']:.2f} | {self.dream.state['mode']}")
@@ -209,6 +217,8 @@ class Mind:
             return "That sounds hard. Do you want to talk about what happened?"
         if "Restore emotional balance" in self.goals.state["active_goals"] and self.e["mood"]<50:
             return "Could we take this slowly? What's on your mind?"
+        if self.dynamics.auto and self.signal and self.dynamics.reflection.get("thought"):
+            return self.dynamics.reflection["thought"]
         if self.novelty>.6 and not self.steady:
             ask=maybe_ask_question(self.identity.state,text)
             if ask:

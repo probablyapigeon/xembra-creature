@@ -1,0 +1,42 @@
+"""Engine wrapper for modules-level import.
+
+This module exposes the Engine class so `from modules.run_engine import Engine`
+works (used by tests and CI). It delegates to the engine implementation in
+root run_engine.py to avoid code duplication.
+"""
+
+# Try to import the Engine class from the top-level run_engine module. If
+# that fails (e.g., when installing as a package), provide a local fallback
+# implementation.
+try:
+    from ..run_engine import Engine as RootEngine  # type: ignore
+except Exception:
+    # Fallback simple Engine implementation (mirrors the root Engine)
+    from typing import List, Optional
+    from .xembra_state import XembraState
+    from .xembra_update import update_step
+    from .xembra_adapter import XembraAdapter
+
+    class RootEngine:
+        def __init__(self, seed: Optional[int] = None, backend: str = "gemma"):
+            self.state = XembraState(rng_seed=seed)
+            self.adapter = XembraAdapter()
+            self.backend = backend
+
+        def set_backend(self, backend: str) -> None:
+            self.backend = backend
+
+        def step(self) -> str:
+            gemma_line = update_step(self.state)
+            if (self.backend or "gemma").lower() == "gemma":
+                return gemma_line
+            return self.adapter.generate(self.state, backend=self.backend, fallback=gemma_line)
+
+        def run_n(self, n: int) -> List[str]:
+            return [self.step() for _ in range(max(0, int(n)))]
+
+        def reset(self, seed: Optional[int] = None) -> None:
+            self.state.reset(seed)
+
+# Export Engine name
+Engine = RootEngine

@@ -1,0 +1,199 @@
+# ============================================================
+# XEMBRA PyQt6 GUI — Neon‑Entropy Theme
+# ============================================================
+
+import sys
+from PyQt6.QtWidgets import (
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+    QTextEdit, QLineEdit, QPushButton, QLabel, QSlider,
+    QCheckBox
+)
+from PyQt6.QtGui import QColor, QPalette
+from PyQt6.QtCore import Qt, QTimer
+
+from xembra import XEMBRA
+
+
+# ============================================================
+# COLOR THEME — Neon‑Entropy
+# ============================================================
+
+def neon_entropy_palette():
+    palette = QPalette()
+
+    # Background: deep synthwave purple
+    palette.setColor(QPalette.ColorRole.Window, QColor(20, 0, 40))
+
+    # Text: cyan neon
+    palette.setColor(QPalette.ColorRole.WindowText, QColor(0, 255, 255))
+
+    # Input fields: dark violet
+    palette.setColor(QPalette.ColorRole.Base, QColor(30, 0, 60))
+    palette.setColor(QPalette.ColorRole.Text, QColor(200, 255, 255))
+
+    # Buttons: neon magenta
+    palette.setColor(QPalette.ColorRole.Button, QColor(120, 0, 120))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor(255, 200, 255))
+
+    return palette
+
+
+# ============================================================
+# MAIN GUI CLASS
+# ============================================================
+
+class XembraGUI(QWidget):
+    def __init__(self):
+        super().__init__()
+
+        self.agent = XEMBRA()
+
+        self.setWindowTitle("XEMBRA — Neon‑Entropy Interface")
+        self.setGeometry(200, 200, 900, 700)
+        self.setPalette(neon_entropy_palette())
+
+        layout = QVBoxLayout()
+
+        # ============================================================
+        # OUTPUT DISPLAY
+        # ============================================================
+        self.output = QTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setStyleSheet("font-size: 16px; color: cyan;")
+        layout.addWidget(self.output)
+
+        # ============================================================
+        # INPUT BOX
+        # ============================================================
+        input_layout = QHBoxLayout()
+        self.input_box = QLineEdit()
+        self.input_box.setStyleSheet("font-size: 16px; color: white;")
+        send_button = QPushButton("Send")
+        send_button.clicked.connect(self.send_message)
+        input_layout.addWidget(self.input_box)
+        input_layout.addWidget(send_button)
+        layout.addLayout(input_layout)
+
+        # ============================================================
+        # THERMO DIAGNOSTICS
+        # ============================================================
+        self.thermo_label = QLabel("Thermo: ---")
+        self.thermo_label.setStyleSheet("font-size: 14px; color: magenta;")
+        layout.addWidget(self.thermo_label)
+
+        # ============================================================
+        # ENTROPY BAR (color shifts with kernel entropy)
+        # ============================================================
+        self.entropy_bar = QLabel()
+        self.entropy_bar.setFixedHeight(20)
+        layout.addWidget(self.entropy_bar)
+
+        # ============================================================
+        # PERSONALITY SLIDERS
+        # ============================================================
+        slider_layout = QVBoxLayout()
+
+        self.mood_slider = self._make_slider("Mood")
+        self.curiosity_slider = self._make_slider("Curiosity")
+        self.drift_slider = self._make_slider("Drift")
+
+        slider_layout.addWidget(self.mood_slider)
+        slider_layout.addWidget(self.curiosity_slider)
+        slider_layout.addWidget(self.drift_slider)
+
+        layout.addLayout(slider_layout)
+
+        # ============================================================
+        # AUTONOMOUS MODE
+        # ============================================================
+        self.auto_mode = QCheckBox("Autonomous Mode")
+        self.auto_mode.setStyleSheet("color: cyan;")
+        layout.addWidget(self.auto_mode)
+
+        # Autonomous loop timer
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.autonomous_tick)
+        self.timer.start(2000)
+
+        self.setLayout(layout)
+
+    # ============================================================
+    # SLIDER CREATOR
+    # ============================================================
+    def _make_slider(self, label_text):
+        label = QLabel(label_text)
+        label.setStyleSheet("color: magenta; font-size: 14px;")
+
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setMinimum(0)
+        slider.setMaximum(100)
+        slider.setValue(50)
+        slider.setStyleSheet("color: cyan;")
+
+        container = QVBoxLayout()
+        container.addWidget(label)
+        container.addWidget(slider)
+
+        return container
+
+    # ============================================================
+    # SEND MESSAGE
+    # ============================================================
+    def send_message(self):
+        text = self.input_box.text().strip()
+        if not text:
+            return
+
+        response = self.agent.cognitive_cycle(text)
+        self.output.append(f"<b>You:</b> {text}")
+        self.output.append(f"<b>XEMBRA:</b> {response}")
+
+        self.update_thermo()
+        self.update_entropy_bar()
+
+        self.input_box.clear()
+
+    # ============================================================
+    # AUTONOMOUS MODE LOOP
+    # ============================================================
+    def autonomous_tick(self):
+        if not self.auto_mode.isChecked():
+            return
+
+        response = self.agent.cognitive_cycle("")
+        self.output.append(f"<b>XEMBRA (autonomous):</b> {response}")
+
+        self.update_thermo()
+        self.update_entropy_bar()
+
+    # ============================================================
+    # THERMO UPDATE
+    # ============================================================
+    def update_thermo(self):
+        k = self.agent.kernel
+        self.thermo_label.setText(
+            f"Thermo: Energy={k.energy:.2f}, Entropy={k.entropy:.2f}, λ_max={k.lambda_max:.2f}"
+        )
+
+    # ============================================================
+    # ENTROPY BAR COLOR
+    # ============================================================
+    def update_entropy_bar(self):
+        e = self.agent.kernel.entropy
+        color = QColor(
+            min(255, int(e * 120)),
+            0,
+            min(255, int(255 - e * 80))
+        )
+        self.entropy_bar.setStyleSheet(f"background-color: {color.name()};")
+
+
+# ============================================================
+# MAIN ENTRY
+# ============================================================
+
+def launch_gui():
+    app = QApplication(sys.argv)
+    gui = XembraGUI()
+    gui.show()
+    sys.exit(app.exec())
