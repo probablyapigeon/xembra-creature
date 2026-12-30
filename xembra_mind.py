@@ -1,6 +1,7 @@
 """Connect the original MoM engines to the speaking creature without a second chat loop."""
 import json
 from xembra_dynamics import Dynamics
+from xembra_feedback import Feedback
 import re
 import numpy as np
 from xembra_original.context_governor import ContextGovernor
@@ -70,6 +71,7 @@ class Mind:
             self.novelty=data["novelty"]
             self.dream.state.update(data["dream"])
 
+        self.feedback=Feedback(self)
         self.dynamics=Dynamics(self,data.get("dynamics",{}) if row else {})
 
     def attach(self,**states):
@@ -103,7 +105,7 @@ class Mind:
         q=text.strip().lower().rstrip("?.!")
         i=self.identity.state
         if q.startswith("/"):
-            result=self.dynamics.command(q)
+            result=self.feedback.inspect(q) or self.dynamics.command(q)
             if result is not None:
                 return result
         if q in ("/mind","/brain"):
@@ -131,7 +133,7 @@ class Mind:
             return "\n".join(self.timeline.timeline[-8:]) or "No turns yet."
         if q=="/engines":
             return ("Governors: emotion, context, social, topic, semantics, memory, math. "
-                    "Try /systems /mind /emotion /bond /identity /goals /world /dream /kernel /timeline. "
+                    "Try /flow /focus /feelings /systems /mind /emotion /bond /identity /goals /world /dream /kernel /timeline. "
                     "Math runs in the isolated calculator. Reading notes stay in this session.")
 
     def math_reply(self,calculator,text):
@@ -143,7 +145,8 @@ class Mind:
             self.flags=["math" if pure else "calculator"]
         return result
 
-    def advance(self,text,curiosity=None):
+    def advance(self,text,curiosity=None,*,defer_save=False):
+        self.feedback.begin(text)
         q=text.strip().lower()
         self.recent=q
         self.flags=[]
@@ -163,7 +166,7 @@ class Mind:
         question=q.endswith("?") or re.match(r"^(how|what|who|why|can|do|does|did|where|when|are|is|would|could|tell me|describe|define)\b",q)
         if question:
             self.flags.append("question")
-        self.signal="" if question or self.factual or self.fixed else q
+        self.signal="" if self.feedback.turn.route in ("association","feeling recall") or question or self.factual or self.fixed else q
         words=self.emotion.emotion_words+self.emotion.positive_words
         cues=" ".join(w for w in words if bounded_word(self.signal,[w]) and
                       not re.search(r"\b(?:not|never|don't|isn't|wasn't) (?:very |really )?"+w+r"\b",q))
@@ -200,7 +203,7 @@ class Mind:
                         self.learning.memory,self.world.state["events"],self.world.state["history"],
                         i["evolution_history"],self.goals.state["history"],self.dream.state["history"],self.dream.state["residue"]):
             del history[:-40]
-        if not self.creature:
+        if not defer_save:
             self.save()
 
     def fallback(self,text,reaction):

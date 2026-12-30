@@ -2293,7 +2293,7 @@ def novelty_reaction(score):
 # -----------------------------
 # MAIN LOOP
 # -----------------------------
-print("Xembra | United Expanded | Qwen off | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
+print("Xembra | Final Xembra | Qwen off | /flow | /focus | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
 while True:
     user_input = input("\nYou: ")
 
@@ -2306,6 +2306,7 @@ while True:
             lines.append(line)
         user_input="".join(lines).strip()
         if user_input:
+            conversation.mind.feedback.focus=""
             answer=conversation.reader.read(user_input)
             print("Xembra:",answer)
             speak(answer,mood)
@@ -2326,6 +2327,7 @@ while True:
     if ignored(user_input):
         continue
     if not conversation.enabled and passage(user_input):
+        conversation.mind.feedback.focus=""
         answer=conversation.reader.read(user_input)
         print("Xembra:",answer)
         speak(answer,mood)
@@ -2340,7 +2342,7 @@ while True:
     if user_input.strip().startswith("/"):
         print("Xembra:",conversation.reply(user_input, WORD_MEANINGS, mind.mood, None, math_checked=True))
         continue
-    mind.advance(user_input,curiosity)
+    mind.advance(user_input,curiosity,defer_save=True)
     curiosity=mind.e["curiosity"]
     energy=mind.dynamics.energy
     # Collect all possible reactions
@@ -2445,8 +2447,8 @@ while True:
     if mind.fixed or "context change" in mind.flags:
         candidates=[item for item in candidates if item[0] not in ("memory","thought","novelty")]
     best = max(candidates, key=lambda x: x[1], default=None)
-    mind.save()
     text = conversation.reply(user_input, WORD_MEANINGS, mood, best[2] if best else None, relationship["bond"], math_checked=True)
+    curiosity=mind.e["curiosity"]
     print("Xembra:", text)
     speak(text, mood)
     if best and best[2] == text:

@@ -46,6 +46,7 @@ class Concepts:
             CREATE TABLE IF NOT EXISTS facts(subject TEXT, verb TEXT, object TEXT, positive INTEGER,
                 PRIMARY KEY(subject,verb,object));
         """)
+        self.feedback=None
         self.topic=None
         self.proof=None
 
@@ -164,6 +165,9 @@ class Concepts:
                 if before.get(k)!=v:
                     with self.db:
                         self.db.execute("INSERT OR REPLACE INTO definitions VALUES(?,?)",(k,v))
+                    if self.feedback:
+                        self.feedback.turn.route="definition"
+                        self.feedback.turn.subject=k
                     self.topic=k
                     self.proof=None
             return answer
@@ -233,6 +237,12 @@ class Concepts:
         if question:
             found=self.infer(s).get((v,o))
             self.proof=found[1] if found else None
+            if self.feedback:
+                event=self.feedback.turn
+                event.route="proof" if found else "unknown"
+                event.subject=s
+                event.fact=(s,v,o)
+                event.depth=len(self.proof or [])
             if not found:
                 return f"I don't know whether {self.label(s)} {phrase(s,v,o,pos,self.mass)} yet."
             truth=found[0]
@@ -247,6 +257,9 @@ class Concepts:
             if raw.lower().startswith(("actually ", "actually,", "correction:", "no,")) and v=="kind" and pos:
                 self.db.execute("DELETE FROM facts WHERE subject=? AND verb='kind' AND positive=1",(s,))
             self.db.execute("INSERT OR REPLACE INTO facts VALUES(?,?,?,?)",(s,v,o,int(pos)))
+        if self.feedback:
+            self.feedback.turn.route="lesson"
+            self.feedback.turn.subject=s
         self.proof=[(s,v,o,pos)]
         return "I'll remember that "+sentence(self.proof[0],s in self.classes,self.mass)+"."
 

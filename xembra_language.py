@@ -78,6 +78,7 @@ class Conversation:
         self.native = Native(self.concepts)
         self.math = Calculator()
         self.mind = Mind(self.concepts.db)
+        self.concepts.feedback=self.mind.feedback
         self.history = []
         self.feeling = None
         self.reader = Reader()
@@ -165,22 +166,44 @@ class Conversation:
             self.enabled = text.strip().lower().endswith("on")
             return "Qwen on." if self.enabled else "Native conversation on. Qwen off."
         if text.lower().strip().startswith("/forget "):
-            self.mind.dynamics.forget(text.strip()[8:].strip().lower())
+            key=text.strip()[8:].strip().lower().rstrip("?.!")
+            self.mind.dynamics.forget(key)
+            self.mind.feedback.forgotten(key)
+            self.history.clear()
+            self.concepts.topic=None
+            self.concepts.proof=None
         if not text.strip().startswith("/"):
             if not math_checked:
-                self.mind.advance(text)
+                self.mind.advance(text,defer_save=True)
             mood=self.mind.mood
             reaction=self.mind.fallback(text,reaction)
         answer = None
+        source = "fallback"
+        conversational = not text.strip().startswith("/")
+        self.concepts.refresh(memory)
+        if conversational:
+            answer = self.mind.feedback.answer(text,self.concepts)
+            if answer:
+                if self.mind.feedback.turn.route=="emotion to memory":
+                    self.feeling=text.lower().strip().rstrip("!?." ).split()[-1]
+                source = "memory"
         if not self.enabled:
-            self.concepts.refresh(memory)
-            answer = (self.mind.dynamics.greeting(text.lower().strip().rstrip("!?.")) or
-                      self.social(text,memory,mood,bond) or self.native.respond(text,memory)
-                      or self.reader.reply(text))
+            for kind, respond in (
+                ("social", lambda: self.mind.dynamics.greeting(text.lower().strip().rstrip("!?.")) or self.social(text,memory,mood,bond)),
+                ("native", lambda: self.native.respond(text,memory)),
+                ("reader", lambda: self.reader.reply(text)),
+            ):
+                if answer:
+                    break
+                answer=respond()
+                if answer:
+                    source=kind
         elif text.lower().startswith("/forget "):
             self.native.respond(text,memory)
         if not answer:
             answer = self.concepts.respond(text, memory, vocabulary)
+            if answer:
+                source="concepts"
             if answer and answer.startswith("I learned that ") and " means " in text.lower():
                 word=text.lower().split(" means ",1)[0].strip()
                 if word in memory:
@@ -189,6 +212,7 @@ class Conversation:
                 answer = self.native.after(text,memory,answer)
         if not answer and not self.enabled and (text.strip().endswith("?") or re.match(
                 r"(?i)^\s*(how|what|why|who|where|when|which|do|does|did|can|could|would|are|is)\b",text)):
+            source="clarify"
             answer = "I didn't understand the question. Could you put it another way?"
         if not answer and self.enabled:
             words = re.findall(r"[\w'-]+", text.lower())
@@ -217,6 +241,7 @@ class Conversation:
                 req = Request("http://127.0.0.1:11434/api/chat", json.dumps(data).encode(),
                               {"Content-Type":"application/json"})
                 with self.client.open(req, timeout=150) as r:
+                    source="Qwen"
                     answer = json.load(r)["message"]["content"].strip()
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 print("Local chat unavailable. Using original reactions.", exc)
@@ -226,6 +251,8 @@ class Conversation:
             elif reaction and ("something new" in reaction.lower() or "interesting" in reaction.lower() or "talked about" in reaction.lower()):
                 answer = "Which part matters most to you?"
         answer = answer or reaction or "Can you tell me a little more?"
+        if conversational:
+            answer=self.mind.feedback.finish(self.concepts,source,answer)
         self.history.extend([{"role":"user","content":text[:500]}, {"role":"assistant","content":answer[:500]}])
         self.history = self.history[-10:]
         return answer

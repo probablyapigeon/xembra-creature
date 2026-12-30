@@ -19,6 +19,58 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -X utf8 xembra_creature.py
 ```
 
+## Final Xembra
+
+Each conversational turn now has a feedback record. This diagram shows data flow. [The generated import graph](IMPORTS.md) shows individual files.
+
+```mermaid
+flowchart TD
+    Input[User message] --> Route{Route}
+    Route -->|math or paste| Tools[Calculator or session reader]
+    Tools --> Output[Terminal and Windows speech]
+    Route -->|conversation| Start[Retrieve explicit associations]
+    Store[(Local SQLite profile)] --> Start
+    Start --> Mood[Emotional governor]
+    Mood --> Identity[Identity and personality]
+    Identity --> Goals[Goals and coherence]
+    Goals --> Dynamics[Energy and cognitive cycle]
+    Dynamics --> Select[Response selection]
+    Store --> Facts[Concept graph and inference]
+    Facts --> Select
+    Mood --> Select
+    Identity --> Select
+    Select --> Finish[Record lesson, proof or gap]
+    Finish --> Output
+    Finish --> Store
+    Finish --> Curiosity[Updated curiosity]
+    Curiosity -->|next turn| Identity
+    Curiosity -->|direct or inferred detail| Select
+    Finish --> Focus[Session focus and open question]
+    Focus -->|next lesson| Facts
+```
+
+Try one line at a time on a fresh profile.
+
+```text
+Pip is a pigeon
+Pigeons are birds
+Can Pip fly?
+/focus
+Birds can fly
+/flow
+Why?
+Pip makes me happy
+I saw Pip today
+Tell me more
+/feelings
+```
+
+- **/flow** shows the last conversational route, proof length and before/after values. **/focus** shows the current topic or one unresolved fact question. A later lesson can resolve it through inheritance.
+- **/feelings** lists explicitly taught subject and feeling pairs. ?Pip makes me happy? saves that association locally. Repeating the pattern replaces it. **/forget Pip** clears it along with Pip's direct lessons.
+- On supported encounters such as ?I saw Pip today?, a remembered cue can move simulated mood by three points, with a five-turn cooldown. Curiosity changes which known fact is surfaced. Mood, energy, warmth and bond influence follow-up wording. A current positive feeling can prompt a question about a remembered association.
+- Session focus and the open question clear at restart. Curiosity, numeric traits and taught associations persist. Generated replies never become facts by themselves. The parser supports limited sentence patterns.
+- Direct calculations, explicit passage imports and status commands bypass feedback. Simulation and Veridis previews remain separate.
+
 ## First conversation
 
 Enter one line at a time.
@@ -77,6 +129,7 @@ Data stays under `%LOCALAPPDATA%\XembraUnited`. This is a fresh profile. Saved l
 After setup, run the following from PowerShell. These scripts use temporary or in-memory lesson databases.
 
 ```powershell
+.\.venv\Scripts\python.exe test_feedback.py
 .\.venv\Scripts\python.exe test_expanded.py
 .\\.venv\\Scripts\\python.exe test_united.py
 .\.venv\Scripts\python.exe test_xembra_native.py
