@@ -2136,7 +2136,7 @@ def hug_reaction(user_input):
 WORD_MEANINGS = {}
 
 from xembra_language import Conversation
-from xembra_reading import ignored, passage
+from xembra_reading import chat_line, ignored, passage
 conversation = Conversation()
 conversation.mind.attach(personality=personality,relationship=relationship,attachment=attachment_state,identity=identity)
 mood=conversation.mind.mood
@@ -2265,7 +2265,10 @@ def generate_reaction(user_input, novelty_score):
 
     return "I'm here."
 
-print("Xembra (•‿•): Hello... I'm awake.")
+from xembra_idle import read_turn
+from xembra_journal import Journal
+journal = Journal(sys.stdin.isatty())
+journal.emit("Xembra (•‿•): Hello... I'm awake.")
 
 def add_candidate(candidates, module_name, text):
     """Add a reaction candidate if cooldown allows."""
@@ -2293,14 +2296,19 @@ def novelty_reaction(score):
 # -----------------------------
 # MAIN LOOP
 # -----------------------------
-print("Xembra | Final Xembra | Qwen off | /flow | /focus | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
+journal.emit("Xembra | Final Xembra | Qwen off | /flow | /focus | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
+if journal.enabled:
+    print(journal.status())
 while True:
-    user_input = input("\nYou: ")
+    user_input = read_turn(conversation.mind.dynamics, "\nYou: ", journal)
+    if journal.receive(user_input):
+        continue
 
     if not conversation.enabled and user_input.strip().lower()=="/paste":
         print("Paste your passage. Type /end on its own line when done.")
         lines=[]
         for line in sys.stdin:
+            journal.save(line.rstrip("\r\n"), continuation=True)
             if line.strip().lower()=="/end":
                 break
             lines.append(line)
@@ -2308,19 +2316,20 @@ while True:
         if user_input:
             conversation.mind.feedback.focus=""
             answer=conversation.reader.read(user_input)
-            print("Xembra:",answer)
+            journal.emit("Xembra:",answer)
             speak(answer,mood)
         continue
+    user_input = chat_line(user_input)
     mind=conversation.mind
     status=mind.inspect(user_input)
     if status is not None:
-        print("Xembra:",status)
+        journal.emit("Xembra:",status)
         if not user_input.strip().startswith("/"):
             speak(status,mind.mood)
         continue
     calculation=mind.math_reply(conversation.math,user_input)
     if calculation is not None:
-        print("Xembra:", calculation)
+        journal.emit("Xembra:", calculation)
         spoken=calculation.replace("^", " to the power of ").replace("*"," times ").replace("/"," divided by ").replace("="," equals ")
         speak(spoken if not user_input.startswith("/math") else calculation,mood)
         continue
@@ -2329,18 +2338,18 @@ while True:
     if not conversation.enabled and passage(user_input):
         conversation.mind.feedback.focus=""
         answer=conversation.reader.read(user_input)
-        print("Xembra:",answer)
+        journal.emit("Xembra:",answer)
         speak(answer,mood)
         continue
 
     # Shutdown trigger
     if user_input.lower().strip() in ["quit", "exit", "bye", "goodbye"]:
-        print("Xembra (•‿•): Goodbye... I'll rest now.")
+        journal.emit("Xembra (•‿•): Goodbye... I'll rest now.")
         speak("Goodbye... I'll rest now.", "calm")
         break
 
     if user_input.strip().startswith("/"):
-        print("Xembra:",conversation.reply(user_input, WORD_MEANINGS, mind.mood, None, math_checked=True))
+        journal.emit("Xembra:",conversation.reply(user_input, WORD_MEANINGS, mind.mood, None, math_checked=True))
         continue
     mind.advance(user_input,curiosity,defer_save=True)
     curiosity=mind.e["curiosity"]
@@ -2449,11 +2458,9 @@ while True:
     best = max(candidates, key=lambda x: x[1], default=None)
     text = conversation.reply(user_input, WORD_MEANINGS, mood, best[2] if best else None, relationship["bond"], math_checked=True)
     curiosity=mind.e["curiosity"]
-    print("Xembra:", text)
+    journal.emit("Xembra:", text)
     speak(text, mood)
     if best and best[2] == text:
         trigger_cooldown(best[0])
 
     apply_cooldowns()
-
-

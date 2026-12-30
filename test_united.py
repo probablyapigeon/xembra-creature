@@ -17,6 +17,14 @@ with patch("urllib.request.OpenerDirector.open",side_effect=AssertionError("netw
   assert s in a,(s,a)
  for s in ['Turn 7','bond 0.53','Yes, Pip can fly','happy 70/100','door opens','room','Kernel RQ','repetition']:
   assert s in b,(s,b)
+ questions=run("- What does Qwen add?\n- What is Qwen?\n• What can you do without Qwen?\n1. What does Qwen add?\n- Snow is white.")
+ assert "optional local language model" in questions and questions.count("flexible wording")==2,questions
+ assert "taught facts" in questions and questions.count("From what you shared:")==1,questions
+ sequence=run("What is Qwen?\nWhat can it do?\nGive me an example.\nGive me another example.\nTell me more.\nDo you need Qwen?\nAre you still Xembra without Qwen?\nOne more example please.")
+ replies=[line.split("You: Xembra: ",1)[1] for line in sequence.splitlines() if "You: Xembra: " in line]
+ expected=["local language model","flexible wording","poem","retell","recent messages","No.","saved lessons","all my current examples"]
+ assert len(replies)==len(expected) and all(word in reply for word,reply in zip(expected,replies)),sequence
+ print(sequence)
  print("Two-process integration passed.")
 from xembra_language import Conversation
 c=Conversation(':memory:')
@@ -28,4 +36,3 @@ assert m.dream.state["mode"]=="deepdream"
 assert m.identity.state["sleep_state"]=="deepdream"
 assert 0<=m.e['mood']<=100
 print("Bounded history and July deepdream checks passed.")
-

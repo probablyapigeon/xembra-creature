@@ -36,11 +36,24 @@ def question(line):
     return line.endswith("?") or bool(re.match(
         r"(?i)^(?:how|why|who|what|when|where|which|can|could|do|does|did|would|should|is|are|explain|describe|tell me|summari[sz]e)\b",line))
 
+from xembra_conversation import personal
+
+def chat_line(line):
+    """Unwrap single list questions only. Explicit /paste bypasses this."""
+    item = re.fullmatch(r"\s*(?:[-*•–—]|\d+[.)])\s+(.+?)\s*", line)
+    if item:
+        body = item[1]
+        if not body.startswith("/") and (body.endswith("?") or
+                (not body.endswith((".", "!")) and question(body))):
+            return body
+    return line
+
+
 def passage(line):
     if line.startswith("/"):
         return False
     return ("\n" in line or line.startswith(("•","- ","* ")) or
-            (len(line)>105 and not question(line) and " means " not in line.lower()))
+            (len(line)>105 and not personal(line) and not question(line) and " means " not in line.lower()))
 
 def heading(line):
     return 2<len(line.split())<12 and not line.endswith((".","?","!")) and (
@@ -174,4 +187,3 @@ class Reader:
                 return "The obstacle is this: "+answer[len(limit)+1:]
             return answer
         return "The passage says: "+sent
-

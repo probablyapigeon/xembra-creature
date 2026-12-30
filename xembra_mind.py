@@ -2,6 +2,7 @@
 import json
 from xembra_dynamics import Dynamics
 from xembra_feedback import Feedback
+from xembra_changes import ChangeLog
 import re
 import numpy as np
 from xembra_original.context_governor import ContextGovernor
@@ -71,7 +72,11 @@ class Mind:
             self.novelty=data["novelty"]
             self.dream.state.update(data["dream"])
 
+        self.feature_page=None
+        self.changes=ChangeLog(self)
+        from xembra_reflection import Reflection
         self.feedback=Feedback(self)
+        self.reflection=Reflection(self)
         self.dynamics=Dynamics(self,data.get("dynamics",{}) if row else {})
 
     def attach(self,**states):
@@ -101,9 +106,54 @@ class Mind:
     def get_recent_interaction(self):
         return {"user":self.recent}
 
+    def capabilities(self, q):
+        """Offer examples of shipped features, in order of relevance to an upgrade."""
+        q = " ".join(q.replace("\u2019", "'").split()).rstrip("?!., ")
+        more = q in ("what else", "and what else", "anything else", "tell me more", "go on")
+        if more and self.feature_page is None:
+            return None
+        if not more and q not in ("/abilities", "what's new", "what's new with you",
+                                  "what are your capabilities", "what are your abilities",
+                                  "what did the upgrade change", "what did the update change",
+                                  "what new things can you do", "what did you learn to do", "what can you do that you couldn't do before") and not re.fullmatch(
+            r"(?:so[, ]+)?what (?:else )?(?:can you do|are you able to do)"
+            r"(?: now| today| since (?:the |your )?(?:upgrade|update)| with the upgrade)?"
+            r"(?: that you (?:couldn't|could not|weren't able to|couldn't do|could not do|weren't able to do)"
+            r"(?: before| previously| back then)?)?", q):
+            return None
+        pages = []
+        if callable(getattr(self.changes, "answer", None)):
+            pages.append("I can compare my saved measurements across sessions. I can also recognize when you're celebrating something and respond to what you accomplished.")
+        if callable(getattr(self.feedback, "finish", None)):
+            pages.append("I can keep a question open and come back to it when a new lesson fills the gap. Try teaching me that Pip is a pigeon, ask if Pip can fly, then tell me pigeons can fly.")
+        if callable(getattr(self.feedback, "associations", None)):
+            pages.append("I can remember how something makes you feel. Teach me 'Rain makes me happy', then say 'I saw rain today'.")
+        if callable(getattr(self.dynamics, "reflect", None)):
+            pages.append("I can run a reflection cycle with /reflect, describe a scene with /scene, or show you how a reply was chosen with /flow.")
+        pages.append("I can solve equations and show my steps. Try 'solve 2x + 3 = 11', then 'show steps'. I can also answer questions about a passage you give me with /paste.")
+        if q == "/abilities":
+            self.feature_page = None
+            return "\n".join(pages)
+        if more or ("what else" in q and self.feature_page is not None):
+            self.feature_page = (self.feature_page + 1) % len(pages)
+        else:
+            self.feature_page = 0
+        if self.feature_page == 0 and ("before" in q or "upgrade" in q or "new" in q or "update" in q):
+            return ("Since my last update, I can recognize a celebration and respond to what you accomplished. "
+                    "I also keep track of my recent replies so I'm less likely to ask you the same question. "
+                    "I can also compare saved measurements from different sessions.")
+        return pages[self.feature_page]
+
     def inspect(self,text):
         q=text.strip().lower().rstrip("?.!")
         i=self.identity.state
+        features=self.capabilities(q)
+        if features:
+            return features
+        self.feature_page=None
+        comparison=self.changes.answer(self,q)
+        if comparison:
+            return comparison
         if q.startswith("/"):
             result=self.feedback.inspect(q) or self.dynamics.command(q)
             if result is not None:
@@ -112,7 +162,7 @@ class Mind:
             return (f"Turn {self.turns} | {self.mood} {self.e['mood']}/100 | curiosity {self.e['curiosity']:.0f} | "
                     f"coherence {i['coherence']:.2f} | drift {i['drift']:.2f} | {self.dream.state['mode']} | "
                     f"last route {', '.join(self.flags) or 'none this session'}")
-        if q in ("/emotion","why do you feel that way","why are you feeling that way"):
+        if q == "/emotion":
             return f"I'm feeling {self.mood}. Mood {self.e['mood']}/100. "+("; ".join(self.e["history"][-3:]) or "No recent emotional cues.")
         if q=="/bond":
             rel=self.creature.get("relationship",{})
@@ -133,7 +183,7 @@ class Mind:
             return "\n".join(self.timeline.timeline[-8:]) or "No turns yet."
         if q=="/engines":
             return ("Governors: emotion, context, social, topic, semantics, memory, math. "
-                    "Try /flow /focus /feelings /systems /mind /emotion /bond /identity /goals /world /dream /kernel /timeline. "
+                    "Try /abilities /changes /flow /focus /feelings /systems /mind /emotion /bond /identity /goals /world /dream /kernel /timeline. "
                     "Math runs in the isolated calculator. Reading notes stay in this session.")
 
     def math_reply(self,calculator,text):
@@ -172,7 +222,9 @@ class Mind:
                       not re.search(r"\b(?:not|never|don't|isn't|wasn't) (?:very |really )?"+w+r"\b",q))
         if curiosity is not None:
             self.e["curiosity"]=max(0,min(100,curiosity))
+        before_cues=self.e["mood"]
         self.e=self.emotion.compute(cues,self.e)
+        self.reflection.record(cues,before_cues)
         self.e["history"]=self.e["history"][-12:]
         self.steady=self.emotion.requires_stabilization(self.e,cues)
         if self.steady:
@@ -227,4 +279,3 @@ class Mind:
             if ask:
                 return ask+"?"
         return reaction
-

@@ -1,13 +1,16 @@
 # Implementation imports
 
-All 73 implementation files are reachable from the terminal by static imports. Some are optional paths. An import does not demonstrate activity on every turn.
+All 79 implementation files are reachable from the terminal by static imports. Some are optional paths. An import does not demonstrate activity on every turn.
 
 Run python map_imports.py to regenerate. Setup, tests, package markers and archives are excluded.
 
 ```mermaid
 flowchart LR
+    xembra_creature --> xembra_idle
+    xembra_creature --> xembra_journal
     xembra_creature --> xembra_language
     xembra_creature --> xembra_reading
+    xembra_dynamics --> xembra_idle
     xembra_dynamics --> autonomous_cycle
     xembra_dynamics --> cognitive_cycle
     xembra_dynamics --> curiosity_drift
@@ -41,11 +44,16 @@ flowchart LR
     xembra_dynamics --> xembra_state
     xembra_dynamics --> xembra_update
     xembra_feedback --> xembra_concepts
+    xembra_idle --> coherence_engine
+    xembra_idle --> sleep_cycle
     xembra_language --> xembra_concepts
+    xembra_language --> xembra_conversation
     xembra_language --> xembra_math
     xembra_language --> xembra_mind
     xembra_language --> xembra_native
+    xembra_language --> xembra_planner
     xembra_language --> xembra_reading
+    xembra_mind --> xembra_changes
     xembra_mind --> xembra_dynamics
     xembra_mind --> xembra_feedback
     xembra_mind --> coherence_engine
@@ -67,6 +75,7 @@ flowchart LR
     xembra_mind --> timeline_engine
     xembra_mind --> topic_governor
     xembra_mind --> world_state_engine
+    xembra_mind --> xembra_reflection
     xembra_native --> xembra_concepts
     autonomous_cycle --> autonomous_thought
     autonomous_cycle --> identity_drift
@@ -102,5 +111,8 @@ flowchart LR
     xembra_narrative --> xembra_state
     xembra_update --> xembra_narrative
     xembra_update --> xembra_state
+    xembra_planner --> xembra_concepts
+    xembra_planner --> xembra_reflection
+    xembra_reading --> xembra_conversation
     xembra_reading --> xembra_native
 ```

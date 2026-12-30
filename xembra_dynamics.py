@@ -38,7 +38,9 @@ class Dynamics:
         self.memory = np.array(saved.get("memory", [0., 0.]))
         self.rest = saved.get("rest", "rested")
         self.style = saved.get("style", "neutral")
+        from xembra_idle import Clock
         self.auto = False
+        self.clock = Clock(self)
         self.buffer, self.words, self.interests = [], {}, []
         self.log = memory_log.MemoryLog()
         self.stabilizer = reply_stabilizer.ReplyStabilizer()
@@ -56,6 +58,9 @@ class Dynamics:
     def tick(self, text):
         m = self.m
         i = m.identity.state
+        if self.auto and not m.signal:
+            reason = "repetition" if m.fixed else "question" if "question" in m.flags else "lesson or filtered input"
+            self.clock.status = f"Turn {m.turns} skipped reflection ({reason}). Idle timer still active."
         if m.fixed:
             return
         # Time is measured in user turns. Rest is independent of symbolic dreaming.
@@ -96,9 +101,11 @@ class Dynamics:
             memory_consolidation.consolidate_memory(i,m.learning,m.e)
 
     def reflect(self):
+        self.clock.status = "Reflection ran on turn " + str(self.m.turns) + "."
         m = self.m
         if not m.learning.recent_word:
-            return "Talk to me first so I have something to reflect on."
+            self.clock.status = "Reflection skipped: no recent words."
+            return self.clock.status
         self.reflection = autonomous_cycle.run_autonomous_cycle(m.identity.state,m.e,m.learning)
         del m.learning.memory[:-40]
         return self.reflection["thought"] or self.reflection["inner"] or "I'm thinking."
@@ -109,6 +116,8 @@ class Dynamics:
             self.words.pop(next(iter(self.words)))
 
     def forget(self, word):
+        self.clock.question = self.clock.goal = ""
+        self.reflection = {}
         self.words.pop(word, None)
         self.buffer.clear()
         self.interests.clear()
@@ -136,21 +145,29 @@ class Dynamics:
         m = self.m
         i = m.identity.state
         if q in ("/systems", "/modules"):
-            return ("/growth /energy /reflect /auto on|off /thought /recall /journal /story "
+            return ("/growth /energy /reflect /auto on|off /idle /review /thought /recall /journal /story "
                     "/style /scene /self /veridis /simulate /vocabulary /interests")
         if q in ("/energy","/growth"):
             tone = emotional_tone.detect_emotional_tone(i,m.e,m.learning)
             return (f"Energy {self.energy:.1f}/100 ({self.rest}) | evolution {self.level:.2f} "
                     f"| memory depth {self.depth:.2f} | tone {tone} | QT {self.x.round(3).tolist()}")
+        if q in ("/auto","/idle"):
+            return self.clock.report()
+        if q == "/review":
+            return self.clock.review
         if q in ("/auto on","/auto off"):
             self.auto = q.endswith("on")
-            return "Reflection after conversation turns "+("on." if self.auto else "off.")
+            self.clock.status = ("Auto on. Reflecting on eligible turns and every 30 seconds at the prompt, "
+                                 "up to 10 idle cycles per prompt. Changes are saved. Try /idle or /auto off."
+                                 if self.auto else "Auto off. Idle cycles stopped.")
+            return self.clock.status
         if q=="/reflect":
             line = self.reflect()
             m.save()
             return line
         if q=="/thought":
-            return self.reflection.get("inner") or "Use /reflect to run one thought cycle."
+            inner = self.reflection.get("inner") or self.reflection.get("thought")
+            return self.clock.status + (" Last thought: " + inner if inner else " No thought yet. Try /reflect.")
         if q=="/recall":
             echo = soft_memory.soft_memory_recall(self.buffer)
             return echo or "No conversation to recall this session."

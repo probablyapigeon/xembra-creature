@@ -2,6 +2,14 @@
 
 A Windows terminal companion that speaks aloud, learns definitions, and explains simple conclusions from what you teach it. Native mode runs locally with Qwen off.
 
+## Native conversation and idle reflection
+
+Try "What is Qwen?", "What can it do?", "Give me an example" and "Give me another example". The native planner uses a limited grammar and selects from tool descriptions and taught facts. Try "What makes me happy?" after teaching "Sunshine makes me happy".
+
+Interactive sessions automatically save plain-text transcripts, including pasted text and idle summaries, in %LOCALAPPDATA%\XembraUnited\The Secret Xembra Reports. Use /logs to see the path. Pausing logging or forgetting a lesson leaves earlier files intact. Keep them private.
+
+With /auto on, leave the prompt open for 30 seconds and type /idle. Recovery nudges simulated mood and personality toward baseline and restores energy. Changes are saved. The timer stops when the program closes. Generated thoughts and review labels are simulation outputs.
+
 ## Run on Windows
 
 Use 64-bit Python 3.12 on a Windows PC with AVX2 support. Allow several GB of free disk space and an internet connection for setup.
@@ -108,7 +116,9 @@ See [the 100-module inventory](MODULES.md) for the 64 connected modules and 36 a
 | --- | --- |
 | /growth or /energy | Inspect energy, simulated growth, memory depth, tone and the QT vector |
 | /reflect then /thought | Run one reflection and inspect its inner thought |
-| /auto on or /auto off | Opt into one reflection on eligible conversation turns, or stop. Off at startup |
+| /auto on or /auto off | Enable reflection on eligible turns and every 30 seconds waiting at the terminal, up to 10 idle cycles per prompt. Off at startup |
+| /idle and /review | Inspect recent changes, limits and a heuristic check of the last conversation reply |
+| /logs off or /logs on | Pause or resume local transcript recording for this session |
 | /recall and /journal | Read session echoes and recent memory summaries |
 | /interests and /vocabulary | Inspect recent longer words and a reflection on explicitly taught vocabulary |
 | /style warm then /story | Generate a short stylized reaction. Use /style for choices |

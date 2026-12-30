@@ -58,6 +58,7 @@ from xembra_reading import Reader
 from xembra_native import Native
 from xembra_math import Calculator
 from xembra_mind import Mind
+from xembra_conversation import ConversationPolicy
 
 def social_phrase(text):
     # Only normalize the social matcher. Keep definitions and names verbatim.
@@ -72,14 +73,18 @@ def social_phrase(text):
     return re.sub(r" rn$", " right now", q)
 
 
+from xembra_planner import Planner
+
 class Conversation:
     def __init__(self, path=None):
+        self.planner = Planner()
         self.concepts = Concepts(path)
         self.native = Native(self.concepts)
         self.math = Calculator()
         self.mind = Mind(self.concepts.db)
         self.concepts.feedback=self.mind.feedback
         self.history = []
+        self.policy = ConversationPolicy()
         self.feeling = None
         self.reader = Reader()
         self.visitor = None
@@ -163,6 +168,7 @@ class Conversation:
             if result is not None:
                 return result
         if text.strip().lower() in ("/chat on", "/chat off"):
+            self.planner = Planner()
             self.enabled = text.strip().lower().endswith("on")
             return "Qwen on." if self.enabled else "Native conversation on. Qwen off."
         if text.lower().strip().startswith("/forget "):
@@ -170,6 +176,9 @@ class Conversation:
             self.mind.dynamics.forget(key)
             self.mind.feedback.forgotten(key)
             self.history.clear()
+            self.planner = Planner()
+            self.mind.reflection.reset()
+            self.policy = ConversationPolicy()
             self.concepts.topic=None
             self.concepts.proof=None
         if not text.strip().startswith("/"):
@@ -181,13 +190,28 @@ class Conversation:
         source = "fallback"
         conversational = not text.strip().startswith("/")
         self.concepts.refresh(memory)
-        if conversational:
+        if conversational and not self.enabled:
+            answer = self.planner.answer(text, self.concepts, self.mind.feedback.turn)
+            if answer:
+                source = "planner"
+        if conversational and not answer:
             answer = self.mind.feedback.answer(text,self.concepts)
             if answer:
                 if self.mind.feedback.turn.route=="emotion to memory":
                     self.feeling=text.lower().strip().rstrip("!?." ).split()[-1]
                 source = "memory"
         if not self.enabled:
+            if conversational and not answer:
+                previous=self.history[-1]["content"] if self.history else ""
+                result=self.mind.reflection.answer(text)
+                if result:
+                    source,answer=result
+                else:
+                    result=self.policy.parse(text,self.mind,previous,self.concepts)
+                    if result:
+                        source,answer=result
+                        if self.policy.feeling:
+                            self.feeling=self.policy.feeling
             for kind, respond in (
                 ("social", lambda: self.mind.dynamics.greeting(text.lower().strip().rstrip("!?.")) or self.social(text,memory,mood,bond)),
                 ("native", lambda: self.native.respond(text,memory)),
@@ -246,14 +270,13 @@ class Conversation:
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 print("Local chat unavailable. Using original reactions.", exc)
         if not answer and not self.enabled:
-            if re.fullmatch(r"[\w'-]+",text.strip()):
-                answer = f"What made you think of {text.strip()}?"
-            elif reaction and ("something new" in reaction.lower() or "interesting" in reaction.lower() or "talked about" in reaction.lower()):
-                answer = "Which part matters most to you?"
+            answer=self.policy.fallback(text,reaction)
         answer = answer or reaction or "Can you tell me a little more?"
         if conversational:
             answer=self.mind.feedback.finish(self.concepts,source,answer)
+            self.mind.dynamics.clock.audit(source,answer)
+            self.mind.reflection.observe(answer,source)
+            self.policy.observe(answer,source)
         self.history.extend([{"role":"user","content":text[:500]}, {"role":"assistant","content":answer[:500]}])
         self.history = self.history[-10:]
         return answer
-
