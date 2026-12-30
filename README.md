@@ -1,4 +1,4 @@
-# Xembra United
+# Xembra United Extended
 
 A Windows terminal companion that speaks aloud, learns definitions, and explains simple conclusions from what you teach it. Native mode runs locally with Qwen off.
 
