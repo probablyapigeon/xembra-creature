@@ -5,6 +5,17 @@ import sqlite3
 from pathlib import Path
 from collections import deque
 
+ADJECTIVE = "adjective meaning "
+# Only degree modifiers that preserve the positive property.
+DEGREE = re.compile(r"(?:(?:extremely|very|really|exceptionally|incredibly|super|highly) )?([a-z'-]+)$")
+
+
+def adjective_value(fact):
+    _, verb, obj, positive = fact
+    if verb == "kind" and positive and obj.startswith(ADJECTIVE):
+        return obj[len(ADJECTIVE):]
+
+
 def singular(s):
     if s.endswith("ies"):
         return s[:-3]+"y"
@@ -34,6 +45,22 @@ def phrase(subject, verb, obj, yes, mass=()):
 def sentence(f, generic=False, mass=()):
     return (article(f[0]) if generic and f[0] not in mass else cap(f[0]))+" "+phrase(*f,mass=mass)
 
+def opposing_rules(graph, root):
+    queue = deque([(root, 0)])
+    seen, claims = set(), {}
+    while queue:
+        node, depth = queue.popleft()
+        if node in seen:
+            continue
+        seen.add(node)
+        for fact in graph.get(node, ()):
+            _, verb, obj, positive = fact
+            if positive and verb == 'kind':
+                queue.append((obj, depth+1))
+            sides = claims.setdefault((verb,obj), {})
+            sides.setdefault(bool(positive), (depth,fact))
+    return {key: sorted(sides.values()) for key,sides in claims.items() if len(sides)==2}
+
 class Concepts:
     def __init__(self, path=None):
         if path is None:
@@ -54,9 +81,12 @@ class Concepts:
         memory.clear()
         memory.update(self.db.execute("SELECT * FROM definitions"))
         self.graph={}
+        self.adjectives={}
         self.classes=set(memory)
         self.mass=set()
         for fact in self.db.execute("SELECT * FROM facts ORDER BY rowid DESC"):
+            if adjective_value(fact):
+                self.adjectives.setdefault(fact[0],fact)
             self.graph.setdefault(fact[0],[]).append(fact)
             if fact[1]=="kind":
                 self.classes.add(fact[2])
@@ -81,6 +111,7 @@ class Concepts:
         return article(s) if s in self.classes and s not in self.mass else cap(s)
 
     def infer(self,start):
+        blocked = {key for key, ((d,_),(e,_)) in opposing_rules(self.graph,start).items() if d == e}
         # Breadth first: specific statements override inherited defaults.
         queue=deque([(start,[])])
         visited=set()
@@ -92,11 +123,32 @@ class Concepts:
             visited.add(node)
             for fact in self.graph.get(node,[]):
                 _,v,o,pos=fact
-                if (v,o) in result or (v=="kind" and o==start):
+                if (v,o) in blocked or (v,o) in result or (v=="kind" and o==start):
                     continue
                 result[v,o]=(pos,path+[fact])
                 if v=="kind" and pos:
                     queue.append((o,path+[fact]))
+            # Resolve direct facts first, then lexical implications at this
+            # specificity, then inherited facts. Never persist derived traits.
+            for fact in self.graph.get(node, []):
+                _, verb, word, positive = fact
+                if verb != "trait" or not positive or word not in self.adjectives:
+                    continue
+                if result.get((verb,word)) != (positive,path+[fact]):
+                    continue
+                definition = self.adjectives[word]
+                meaning = adjective_value(definition)
+                degree = DEGREE.fullmatch(meaning)
+                if not degree or degree[1] in ("not","never","almost","barely"):
+                    continue
+                base = degree[1]
+                if any(key in result and not result[key][0] for key in
+                       (("trait",base),("trait",meaning))):
+                    continue
+                for value in (base, meaning):
+                    if ("trait",value) in blocked:
+                        continue
+                    result.setdefault(("trait",value),(True,path+[fact,definition]))
         return result
 
     def subject(self,s):
@@ -114,13 +166,28 @@ class Concepts:
         if not selected:
             return f"What can you teach me about {s}?"
         self.proof=max((facts[v,o][1] for v,o,_ in selected),key=len)
-        traits=[o for v,o,p in selected if v=="trait" and p]
+        traits=[]
+        expanded=[]
+        for v,o,p in selected:
+            if v!="trait" or not p:
+                continue
+            path=facts[v,o][1]
+            if adjective_value(path[-1]):
+                continue
+            definition=self.adjectives.get(o)
+            meaning=adjective_value(definition) if definition else None
+            if meaning and facts.get(("trait",meaning),(False,))[0]:
+                expanded.append(meaning)
+                continue
+            if o not in traits:
+                traits.append(o)
         kinds=[o for v,o,p in selected if v=="kind" and p]
         clauses=[]
         if kinds:
             group=" ".join(traits[:2]+[kinds[0]])
             clauses.append("is "+(group if kinds[0] in self.mass else article(group)))
             traits=traits[2:]
+        traits.extend(expanded)
         if traits:
             clauses.append("is "+join(traits))
         for v in ("have","can","like","love","eat","need"):
@@ -133,7 +200,14 @@ class Concepts:
     def explain(self):
         if not self.proof:
             return "Ask me about a fact first."
-        return "Because "+join([sentence(f,i>0 or f[0] in self.classes,self.mass) for i,f in enumerate(self.proof)])+"."
+        steps=[]
+        for i,f in enumerate(self.proof):
+            meaning=adjective_value(f)
+            if meaning:
+                steps.append(f"'{f[0]}' means '{meaning}'")
+            else:
+                steps.append(sentence(f,i>0 or f[0] in self.classes,self.mass))
+        return "Because "+join(steps)+"."
 
     def respond(self,text,memory,lookup):
         raw=text.strip()
@@ -200,6 +274,8 @@ class Concepts:
         if not m:
             return None
         source,v,o=m.groups()
+        if not question and source=="xembra" and v=="can" and o.startswith("you "):
+            return None
         if source.split()[0] in "i you we my your how why what when where who there here please this".split():
             return None
         s=self.subject(source)
@@ -244,6 +320,9 @@ class Concepts:
                 event.fact=(s,v,o)
                 event.depth=len(self.proof or [])
             if not found:
+                clash = opposing_rules(self.graph,s).get((v,o))
+                if clash:
+                    return f"I don't know which rule applies to {s}. {sentence(clash[0][1])} conflicts with {sentence(clash[1][1])}."
                 return f"I don't know whether {self.label(s)} {phrase(s,v,o,pos,self.mass)} yet."
             truth=found[0]
             if why:
@@ -256,6 +335,8 @@ class Concepts:
         with self.db:
             if raw.lower().startswith(("actually ", "actually,", "correction:", "no,")) and v=="kind" and pos:
                 self.db.execute("DELETE FROM facts WHERE subject=? AND verb='kind' AND positive=1",(s,))
+            if v=="kind" and pos and o.startswith(ADJECTIVE):
+                self.db.execute("DELETE FROM facts WHERE subject=? AND verb='kind' AND object LIKE 'adjective meaning %'",(s,))
             self.db.execute("INSERT OR REPLACE INTO facts VALUES(?,?,?,?)",(s,v,o,int(pos)))
         if self.feedback:
             self.feedback.turn.route="lesson"

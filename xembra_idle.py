@@ -20,9 +20,9 @@ def read_turn(dynamics, prompt, journal):
             line.set_exception(exc)
 
     Thread(target=read, daemon=True).start()
-    for _ in range(clock.limit):
+    while dynamics.auto:
         try:
-            return line.result(timeout=clock.interval)
+            return line.result(timeout=clock.dream_interval if dynamics.sleeping else clock.interval)
         except TimeoutError:
             if line.done():
                 return line.result()
@@ -39,10 +39,12 @@ def read_turn(dynamics, prompt, journal):
 class Clock:
     interval = 30
     limit = 10
+    dream_interval = 300
 
     def __init__(self, dynamics):
         self.d = dynamics
         self.count = 0
+        self.quiet = 0
         self.events = deque(maxlen=10)
         self.status = "No reflection yet."
         self.review = "No conversational reply to check yet."
@@ -70,7 +72,7 @@ class Clock:
         edges = [k for k,v in readings.items() if v >= 99 or v <= 1]
         mode = "on" if self.d.auto else "off"
         return (f"Auto {mode} | {self.count} idle cycles this session | {self.interval}s, "
-                f"max {self.limit} per prompt.\n{self.status}\nNear limits: "
+                f"sleep after {self.limit} quiet cycles, dreams every {self.dream_interval}s.\n{self.status}\nNear limits: "
                 + (", ".join(edges) or "none") + "\n" + self.review
                 + ("\nGoal: " + self.goal if self.goal else "")
                 + ("\n" + self.question if self.question else "")
@@ -85,8 +87,11 @@ class Clock:
         energy = d.energy
         self.count += 1
         # Keep idle changes separate from turn history and explicit lessons.
-        if m.learning.recent_word and energy >= 20:
-            d.reflect()
+        self.quiet += 1
+        if d.sleeping or self.quiet >= self.limit:
+            d.dream_once()
+        elif m.learning.recent_word and energy >= 20:
+            d.reflect("idle")
             self.status = "Idle reflection ran."
         else:
             self.status = "Recovery only. " + ("Low energy." if energy < 20 else "No recent words.")
@@ -103,7 +108,9 @@ class Clock:
         traits["warmth"] = .5 + .94*(traits["warmth"]-.5)
         i["coherence"] = update_coherence(i,m.e,m.learning)
         self.question = ""
-        if energy < 20:
+        if d.sleeping:
+            self.goal = "Rest and dream."
+        elif energy < 20:
             self.goal = "Recover energy."
         elif m.feedback.pending:
             self.goal = "Revisit an unanswered question."
@@ -117,6 +124,8 @@ class Clock:
             self.goal = "Review recent words." if m.learning.recent_word else "Rest."
         event = (f"#{self.count} after turn {m.turns} | mood {before:g} -> {m.e['mood']:g} | "
                  f"energy {energy:.1f} -> {d.energy:.1f} | {self.goal}")
+        if d.sleeping:
+            event += " " + d.dreams[-1]
         self.events.append(event)
         m.save()
         return event

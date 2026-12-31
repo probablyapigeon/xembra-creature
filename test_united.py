@@ -25,6 +25,12 @@ with patch("urllib.request.OpenerDirector.open",side_effect=AssertionError("netw
  expected=["local language model","flexible wording","poem","retell","recent messages","No.","saved lessons","all my current examples"]
  assert len(replies)==len(expected) and all(word in reply for word,reply in zip(expected,replies)),sequence
  print(sequence)
+ quiet=run("I saw a beautiful little bird today.\n/sleep\ndream\n/dream\n/story\n/salience\n/wake\n/dreamstory")
+ lines=[x.split("You: Xembra: ",1)[1] for x in quiet.splitlines() if "You: Xembra: " in x]
+ assert lines[2]==lines[3] and "dream" in lines[2] and " | " in lines[2],quiet
+ assert lines[4]==lines[7] and lines[2].split(" | ",1)[1] in lines[4],quiet
+ assert "focus word: bird" in lines[5] and "awake" in lines[6],quiet
+ print("Quiet dream replay passed")
  print("Two-process integration passed.")
 from xembra_language import Conversation
 c=Conversation(':memory:')
@@ -36,3 +42,4 @@ assert m.dream.state["mode"]=="deepdream"
 assert m.identity.state["sleep_state"]=="deepdream"
 assert 0<=m.e['mood']<=100
 print("Bounded history and July deepdream checks passed.")
+

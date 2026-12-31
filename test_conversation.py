@@ -1,4 +1,4 @@
-﻿"""Native conversation regression checks. All session data is temporary."""
+"""Native conversation regression checks. All session data is temporary."""
 from unittest.mock import patch
 from xembra_language import Conversation
 from xembra_reading import passage
@@ -10,6 +10,17 @@ def check():
         assert "Which part matters most" not in result
         return result
     try:
+        for line in ("how you feeling girl", "How ya feelin', girl?", "girllll how you feeling rn", "hey girly, how are you doing?"):
+            reply=say(line)
+            assert reply == f"I'm feeling {c.mind.mood} right now.", (line, reply)
+        assert "simulated mood" in say("why?").lower()
+        assert c.social("how do you feel about a girl", {}, "happy", .5) is None
+        assert "I'm feeling" not in say("fluffbean, how are you?")
+        say("fluffbean is a term of endearment")
+        for q in ("fluffbean, how are you?", "how ya feelin fluffbean", "girl, how are you?"):
+            assert "I'm feeling" in say(q)
+        say("/forget fluffbean")
+        assert "I'm feeling" not in say("fluffbean, how are you?")
         say("hug is love")
         say("hi hi (>*_*)>")
         message=":) I'm so excited I finally put all of your pieces togehter :')"
@@ -42,3 +53,4 @@ def check():
 if __name__=="__main__":
     with patch("urllib.request.OpenerDirector.open",side_effect=AssertionError("network")):
         check()
+

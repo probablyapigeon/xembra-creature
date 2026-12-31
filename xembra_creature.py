@@ -627,7 +627,7 @@ def detect_patterns(user_input):
         personality["kindness"] += 0.01
 
     # If user is chaotic → creature becomes sillier
-    if "chaos" in text:
+    if "ethan" in text or "chaos" in text:
         personality["silliness"] += 0.02
 
     # Clamp personality traits
@@ -776,7 +776,7 @@ def detect_emotional_tone(user_input):
     positive_words = ["good", "great", "awesome", "love", "nice", "friend", "happy"]
     negative_words = ["bad", "sad", "angry", "upset", "hurt"]
     affection_words = ["love", "care", "<3", "dear", "sweet"]
-    chaos_words = ["chaos", "wild", "crazy"]
+    chaos_words = ["ethan", "chaos", "wild", "crazy"]
     comfort_words = ["safe", "okay", "fine", "calm", "relax"]
 
     tone = "neutral"
@@ -846,7 +846,7 @@ def emotional_reaction(tone):
     if tone == "affection":
         return "I care about you too..."
     if tone == "chaos":
-        return "Chaos detected... Wild energy rising..."
+        return "Chaos detected... Ethan energy rising..."
     if tone == "comfort":
         return "I feel calm with you..."
     return None
@@ -959,85 +959,13 @@ def generate_question(user_input, novelty_score):
 # -----------------------------
 # DREAM MEMORY STORAGE
 # -----------------------------
-dream_log = []
+# The July dream processor now lives in xembra_sleep.py. The terminal
+# mirrors the shared mode for older scene, energy and reaction functions.
+def sync_sleep_mode(mode):
+    global sleep_state
+    sleep_state = mode
 
-# -----------------------------
-# DREAM CONTENT GENERATOR
-# -----------------------------
-def generate_dream_content():
-    global long_term_memory, emotional_memory, curiosity
 
-    # Pick 3 random known words to form dream fragments
-    if long_term_memory:
-        words = list(long_term_memory.keys())
-        fragments = np.random.choice(words, size=min(3, len(words)), replace=False)
-    else:
-        fragments = ["light", "soft", "warm"]
-
-    # Emotional influence
-    dominant_emotion = max(emotional_memory, key=emotional_memory.get)
-
-    dream = {
-        "fragments": list(fragments),
-        "emotion": dominant_emotion,
-        "timestamp": time.time()
-    }
-
-    return dream
-
-# -----------------------------
-# DREAM CONSOLIDATION
-# -----------------------------
-def consolidate_dream(dream):
-    global personality, curiosity, evolution_points
-
-    # Emotional consolidation
-    if dream["emotion"] == "positive":
-        personality["kindness"] += 0.02
-        curiosity += 3
-
-    elif dream["emotion"] == "negative":
-        personality["calmness"] += 0.03
-
-    elif dream["emotion"] == "affection":
-        personality["kindness"] += 0.05
-        curiosity += 5
-
-    elif dream["emotion"] == "chaos":
-        personality["silliness"] += 0.04
-
-    elif dream["emotion"] == "comfort":
-        personality["calmness"] += 0.04
-
-    # Word fragments strengthen memory
-    for w in dream["fragments"]:
-        if w in long_term_memory:
-            long_term_memory[w]["count"] += 1
-
-    # Dreaming increases evolution
-    evolution_points += 2
-
-    # Clamp personality
-    for k in personality:
-        if personality[k] > 1.0:
-            personality[k] = 1.0
-
-    # Clamp curiosity
-    if curiosity > 100:
-        curiosity = 100
-
-# -----------------------------
-# DREAM PROCESSOR
-# -----------------------------
-def process_dream_state():
-    global sleep_state, dream_log
-
-    if sleep_state in ["dreaming", "deepdream"]:
-        dream = generate_dream_content()
-        dream_log.append(dream)
-        consolidate_dream(dream)
-
-# ============================================================
 # SECTION 6.7 — RELATIONSHIP MODELING (Module J)
 # Trust, Bonding, Attachment, Personalized Growth
 # ============================================================
@@ -2141,6 +2069,8 @@ conversation = Conversation()
 conversation.mind.attach(personality=personality,relationship=relationship,attachment=attachment_state,identity=identity)
 mood=conversation.mind.mood
 curiosity=conversation.mind.e["curiosity"]
+conversation.mind.dynamics.sync_terminal = sync_sleep_mode
+sync_sleep_mode(conversation.mind.dream.state["mode"])
 
 # Try to import librosa for music analysis (optional feature)
 try:
@@ -2248,6 +2178,8 @@ def generate_reaction(user_input, novelty_score):
         return "I love you too..."
     if "hi" in text or "hello" in text:
         return "Hi! I'm happy you're here."
+    if "ethan" in text:
+        return "Ethan is chaos incarnate."
     if novelty_score > 0:
         return "Ooh, something new!"
 
@@ -2296,13 +2228,28 @@ def novelty_reaction(score):
 # -----------------------------
 # MAIN LOOP
 # -----------------------------
-journal.emit("Xembra | Final Xembra | Qwen off | /flow | /focus | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
+journal.emit("Xembra | Final Xembra | Qwen off | /wiki TOPIC | /flow | /focus | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
 if journal.enabled:
     print(journal.status())
+print("Auto", "on" if conversation.mind.dynamics.auto else "off", "| /sleep /wake /dreams /dreamwhy /dreamphysics /auto off")
 while True:
     user_input = read_turn(conversation.mind.dynamics, "\nYou: ", journal)
     if journal.receive(user_input):
         continue
+    # Keep the original journal line. Reading a dream should not wake the
+    # creature, advance a turn, or make the command a new focus word.
+    dynamics = conversation.mind.dynamics
+    request = user_input.strip().casefold().rstrip("?.!").strip()
+    if dynamics.sleeping and request in {
+        "dream", "dreams", "dreamwhy", "dreamphysics", "dreamstory", "story", "lastdream"
+    }:
+        user_input = "/" + request
+    if user_input.strip() and not user_input.strip().startswith("/") and request not in (
+        "what are you dreaming about", "what did you dream", "what did you dream about",
+        "tell me your dream", "tell me about your dream", "what did you dream last night",
+        "what was your last dream", "why did you dream that", "where did that dream come from",
+        "what inspired that dream"):
+        dynamics.wake()
 
     if not conversation.enabled and user_input.strip().lower()=="/paste":
         print("Paste your passage. Type /end on its own line when done.")
@@ -2351,7 +2298,7 @@ while True:
     if user_input.strip().startswith("/"):
         journal.emit("Xembra:",conversation.reply(user_input, WORD_MEANINGS, mind.mood, None, math_checked=True))
         continue
-    mind.advance(user_input,curiosity,defer_save=True)
+    mind.advance(user_input,mind.e["curiosity"],defer_save=True)
     curiosity=mind.e["curiosity"]
     energy=mind.dynamics.energy
     # Collect all possible reactions
@@ -2363,6 +2310,8 @@ while True:
             ("do you ", "does ", "how ", "what ", "why ", "are you ", "can you ", "did you ")):
         social_input = ""
     tone = detect_emotional_tone(social_input)
+    if tone != "neutral":
+        mind.dynamics.tones[tone] = mind.dynamics.tones.get(tone,0) + 1
     emotional_growth(tone)
     mood=mind.mood
     emo = emotional_reaction(tone)
@@ -2464,3 +2413,5 @@ while True:
         trigger_cooldown(best[0])
 
     apply_cooldowns()
+
+

@@ -39,7 +39,17 @@ class Dynamics:
         self.rest = saved.get("rest", "rested")
         self.style = saved.get("style", "neutral")
         from xembra_idle import Clock
-        self.auto = False
+        self.auto = saved.get("auto", True)
+        from xembra_dreambook import DreamBook
+        self.book = DreamBook(saved.get("book", {}))
+        self.dreams = saved.get("dreams", [])[-12:]
+        self.tones = {}
+        self.event_record = saved.get("event_record", {})
+        self.dream_points = saved.get("dream_points", 0)
+        self.last_growth = saved.get("last_growth", 0)
+        self.sync_terminal = None
+        # Mode is authoritative. The scheduled flag only controls the timer.
+        self.set_mode("awake" if saved.get("sleeping") else mind.dream.state["mode"])
         self.clock = Clock(self)
         self.buffer, self.words, self.interests = [], {}, []
         self.log = memory_log.MemoryLog()
@@ -48,8 +58,40 @@ class Dynamics:
         self.last_event = None
         self.simulation = None
 
+    @property
+    def sleeping(self):
+        state = self.m.dream.state
+        return state.get("scheduled", False) and state["mode"] != "awake"
+
+    def set_mode(self,mode,scheduled=False):
+        state = self.m.dream.state
+        state["scheduled"] = scheduled and mode != "awake"
+        if mode == "awake":
+            state.update(motifs=[], intensity=0.)
+        self.m.dream.state["mode"] = self.m.identity.state["sleep_state"] = mode
+        if self.sync_terminal:
+            self.sync_terminal(mode)
+
+    def dream_once(self):
+        from xembra_sleep import process_dream_state
+        event = process_dream_state(self)
+        description = event["description"]
+        self.dreams.append(event["timestamp"] + " | " + description)
+        del self.dreams[:-12]
+        self.clock.status = "Sleeping. " + description
+        self.clock.goal = "Rest and dream."
+        self.clock.question = ""
+        return description
+
+    def wake(self):
+        self.clock.quiet = 0
+        if self.sleeping:
+            self.set_mode("awake")
+            self.clock.status = "Awake. Use /dreams for recent dreams."
+
     def snapshot(self):
-        return dict(energy=self.energy, level=self.level, depth=self.depth, rest=self.rest,
+        return dict(event_record=self.event_record, dream_points=self.dream_points, last_growth=self.last_growth,
+                    book=self.book.snapshot(), auto=self.auto, dreams=self.dreams, sleeping=self.sleeping, energy=self.energy, level=self.level, depth=self.depth, rest=self.rest,
                     style=self.style, x=self.x.tolist(), memory=self.memory.tolist())
 
     def view(self):
@@ -63,6 +105,7 @@ class Dynamics:
             self.clock.status = f"Turn {m.turns} skipped reflection ({reason}). Idle timer still active."
         if m.fixed:
             return
+        self.book.encounter(m)
         # Time is measured in user turns. Rest is independent of symbolic dreaming.
         if self.energy < 20 or self.rest == "tired":
             self.energy = min(100., energy.regen_energy(self.energy) + 10)
@@ -96,17 +139,24 @@ class Dynamics:
             self.last_event = world_interaction.process_world_event(
                 i, m.learning, m.e, {"name":m.event,"type":"scene","value":m.event})
         if self.auto and m.signal:
-            self.reflect()
+            # The turn engine already updated drift. A second update here
+            # clamps it below the legacy deepdream threshold.
+            drift = i["drift"]
+            try:
+                self.reflect("conversation")
+            finally:
+                i["drift"] = drift
         elif m.signal and m.turns % 4 == 0:
             memory_consolidation.consolidate_memory(i,m.learning,m.e)
 
-    def reflect(self):
+    def reflect(self, origin="manual"):
         self.clock.status = "Reflection ran on turn " + str(self.m.turns) + "."
         m = self.m
         if not m.learning.recent_word:
             self.clock.status = "Reflection skipped: no recent words."
             return self.clock.status
         self.reflection = autonomous_cycle.run_autonomous_cycle(m.identity.state,m.e,m.learning)
+        m.meta.record(self.reflection, origin)
         del m.learning.memory[:-40]
         return self.reflection["thought"] or self.reflection["inner"] or "I'm thinking."
 
@@ -116,6 +166,10 @@ class Dynamics:
             self.words.pop(next(iter(self.words)))
 
     def forget(self, word):
+        self.book.forget(word)
+        self.m.meta.history.clear()
+        self.m.meta.select(None)
+        self.m.learning.attention = {}
         self.clock.question = self.clock.goal = ""
         self.reflection = {}
         self.words.pop(word, None)
@@ -145,21 +199,53 @@ class Dynamics:
         m = self.m
         i = m.identity.state
         if q in ("/systems", "/modules"):
-            return ("/growth /energy /reflect /auto on|off /idle /review /thought /recall /journal /story "
+            return ("/growth /energy /reflect /auto on|off /sleep /wake /dreams /dreamwhy /dreamstory /dreamphysics /salience /idle /review /thought /metacognition /recall /journal /story "
                     "/style /scene /self /veridis /simulate /vocabulary /interests")
         if q in ("/energy","/growth"):
             tone = emotional_tone.detect_emotional_tone(i,m.e,m.learning)
             return (f"Energy {self.energy:.1f}/100 ({self.rest}) | evolution {self.level:.2f} "
                     f"| memory depth {self.depth:.2f} | tone {tone} | QT {self.x.round(3).tolist()}")
+        if q == "/salience":
+            return "Current focus word: " + (m.learning.recent_word or "none")
+        if q == "/dreamstory":
+            return self.event_record.get("story","No shared dream yet. Try /sleep.")
+        if q == "/dreamphysics" or (q == "/veridis" and self.sleeping):
+            if not self.event_record:
+                return "No saved physics yet. Try /sleep."
+            event = self.event_record
+            p = event["physics"]
+            return (f"{event['timestamp']} | {event['token']} | {event['mode']} | "
+                    f"drift {p['drift']:.3f} | coherence {p['coherence']:.3f} | entropy {p['entropy']:.3f} | "
+                    f"intensity {event['intensity']:.3f} | symbolism {event['style']['symbolism']:.3f} | "
+                    f"growth applied {event['growth']} | cumulative dream points {self.dream_points}")
+        if q == "/dreamwhy":
+            return " | ".join(self.book.notes) or "No recent dream notes. Try /sleep."
+        if q == "/dreams":
+            return "\n".join(reversed(self.dreams)) or "No saved sleep cycles yet."
+        if q == "/sleep":
+            if not self.auto:
+                return "Auto is off. Use /auto on before /sleep."
+            if self.sleeping:
+                return self.clock.status
+            self.dream_once()
+            m.save()
+            return self.clock.status + " Use /dreams to look, or /wake to wake me."
+        if q == "/wake":
+            self.wake()
+            self.set_mode("awake")
+            m.save()
+            return "I'm awake. Try /dreams."
         if q in ("/auto","/idle"):
             return self.clock.report()
         if q == "/review":
             return self.clock.review
         if q in ("/auto on","/auto off"):
             self.auto = q.endswith("on")
-            self.clock.status = ("Auto on. Reflecting on eligible turns and every 30 seconds at the prompt, "
-                                 "up to 10 idle cycles per prompt. Changes are saved. Try /idle or /auto off."
-                                 if self.auto else "Auto off. Idle cycles stopped.")
+            if not self.auto:
+                self.wake()
+            m.save()
+            self.clock.status = ("Auto on, saved. Idle checks every 30 seconds, dreams every 5 minutes asleep."
+                                 if self.auto else "Auto off, saved. Idle cycles stopped.")
             return self.clock.status
         if q=="/reflect":
             line = self.reflect()
@@ -187,6 +273,11 @@ class Dynamics:
             detail = world_state_llm_expansion.WorldStateLLMExpansion().expand(m.world.get_snapshot())
             return detail.replace("..",".")+" "+(self.last_event or scene.render_scene(1+int(m.personality.traits["expressiveness"]//40)))
         if q=="/story":
+            if self.sleeping and self.event_record:
+                return self.event_record["story"]
+            if self.m.dream.state["mode"] != "awake":
+                # Spontaneous imagery already exists. Render that same snapshot.
+                return self.command("/dream")
             return self.narrative()
         if q=="/style" or q.startswith("/style "):
             style=q.partition(" ")[2]
@@ -208,8 +299,11 @@ class Dynamics:
             report=diagnostic_kernel.run_kernel_diagnostic(state)
             return (f"{state['mode']} {report['sparkline']} | {report['coherence_meter']} "
                     f"| blooms {len(report['blooms'])}\n"+"\n".join(report["qt_c"]))
+        if q=="/dream" and self.sleeping and self.dreams:
+            return self.dreams[-1]
         if q=="/dream" and m.dream.express():
             style=dream_style_blend.blend_dream_style({"coherence":i["coherence"],
                 "dream_style":{"softness":.8,"symbolism":.6,"surrealism":.7}})
             desc=dream_surrealism_layer.DreamSurrealismLayer().expand(m.dream.express())
             return f"{desc} Symbolism {style['symbolism']:.2f}."
+

@@ -15,7 +15,7 @@ class LearningEngine:
     # ============================================================
     # UPDATE LEARNING STATE
     # ============================================================
-    def update(self, user_input):
+    def update(self, user_input, known=()):
         """
         Learning increases based on:
         - novelty of input
@@ -24,10 +24,12 @@ class LearningEngine:
         - randomness (stochastic learning)
         """
 
-        # Extract last meaningful word
+        from xembra_salience import salient
         tokens = user_input.strip().split()
-        if tokens:
-            self.recent_word = tokens[-1].lower()
+        trace = {}
+        word = salient(user_input, known, trace)
+        if word:
+            self.recent_word, self.attention = word, trace
 
         # Memory fragment
         fragment = {

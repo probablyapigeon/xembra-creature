@@ -114,7 +114,7 @@ class Planner:
                 return "Yes. Qwen changes how I generate some replies. My saved lessons stay with Xembra when you switch it off."
             prefix = "No." if q.startswith("do you need") else "Yes."
             return prefix + " I'm still Xembra with Qwen off. I can use taught facts, follow proofs and calculate locally."
-        if not tool and role == "definition" and q.startswith(("who is ", "about ")):
+        if not tool and role == "definition" and q.startswith(("who is ", "about ", "what is ", "what's ")):
             description = concepts.describe(name)
             turn.depth = len(concepts.proof or ())
             for fact in facts:

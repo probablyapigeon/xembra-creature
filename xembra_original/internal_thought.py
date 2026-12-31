@@ -30,6 +30,10 @@ def generate_internal_thought(identity_state, learning_engine, mood, curiosity):
     # ------------------------------------------------------------
     # Awake internal thought
     # ------------------------------------------------------------
+    learning_engine.inner_signals = (
+        f"My {sleep_state} generator chose a random line using novelty {novelty:.3f} "
+        f"and resonance {resonance:.3f} (60% mood {mood:.1f}, 40% curiosity {curiosity:.1f}, scaled to 0–1)."
+        if sleep_state == "awake" else f"My {sleep_state} generator used novelty {novelty:.3f}.")
     if sleep_state == "awake":
 
         # High novelty → symbolic introspection

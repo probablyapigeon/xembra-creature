@@ -30,6 +30,8 @@ def bounded_word(text,words):
 
 class Mind:
     def __init__(self,db):
+        from xembra_wiki import Wikipedia
+        self.wiki=Wikipedia()
         self.db=db
         self.context=ContextGovernor()
         self.emotion=EmotionalGovernor()
@@ -77,6 +79,8 @@ class Mind:
         from xembra_reflection import Reflection
         self.feedback=Feedback(self)
         self.reflection=Reflection(self)
+        from xembra_meta import Meta
+        self.meta=Meta(self)
         self.dynamics=Dynamics(self,data.get("dynamics",{}) if row else {})
 
     def attach(self,**states):
@@ -145,8 +149,21 @@ class Mind:
         return pages[self.feature_page]
 
     def inspect(self,text):
+        report = self.meta.command(text)
+        if report is not None:
+            return report
+        article = self.wiki.command(text)
+        if article is not None:
+            return article
         q=text.strip().lower().rstrip("?.!")
         i=self.identity.state
+        if q in ("what did you dream", "what did you dream about", "tell me your dream",
+                 "tell me about your dream", "what did you dream last night", "what was your last dream", "/lastdream"):
+            return self.dynamics.dreams[-1] if self.dynamics.dreams else "No saved dreams yet."
+        if q in ("why did you dream that", "where did that dream come from", "what inspired that dream"):
+            return self.dynamics.command("/dreamwhy")
+        if q in ("/dream","what are you dreaming about") and self.dynamics.sleeping and self.dynamics.dreams:
+            return self.dynamics.dreams[-1]
         features=self.capabilities(q)
         if features:
             return features
@@ -196,6 +213,8 @@ class Mind:
         return result
 
     def advance(self,text,curiosity=None,*,defer_save=False):
+        self.meta.select(None)
+        self.dynamics.wake()
         self.feedback.begin(text)
         q=text.strip().lower()
         self.recent=q
@@ -230,13 +249,14 @@ class Mind:
         if self.steady:
             self.flags.append("emotion")
         if not self.fixed:
-            self.learning.update(text)
+            self.learning.update(text, getattr(getattr(self, "dream_concepts", None), "graph", ()))
         self.turns+=1
         i=self.identity.update(self.identity.state,self.e)
         i["coherence"]=update_coherence(i,self.e,self.learning)
         self.personality.compute(self.e,i,self.learning)
         self.goals.update(self.e,i,self.learning)
         self.dream.update(i)
+        self.dynamics.set_mode(self.dream.state["mode"])
         self.novelty=compute_novelty(self.learning.recent_word,i["drift"],self.learning.entropy,self.e["curiosity"])
         physics=self.kernel.step(i["drift"],self.learning.entropy,self.e["curiosity"],self.e["mood"])
         self.rq=physics["rq"]
@@ -279,3 +299,4 @@ class Mind:
             if ask:
                 return ask+"?"
         return reaction
+

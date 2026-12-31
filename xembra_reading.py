@@ -187,3 +187,4 @@ class Reader:
                 return "The obstacle is this: "+answer[len(limit)+1:]
             return answer
         return "The passage says: "+sent
+

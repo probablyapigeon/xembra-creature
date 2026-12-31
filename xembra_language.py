@@ -83,6 +83,8 @@ class Conversation:
         self.math = Calculator()
         self.mind = Mind(self.concepts.db)
         self.concepts.feedback=self.mind.feedback
+        self.mind.wiki.concepts=self.concepts
+        self.mind.dream_concepts=self.concepts
         self.history = []
         self.policy = ConversationPolicy()
         self.feeling = None
@@ -102,7 +104,12 @@ class Conversation:
         recall = re.fullmatch(r"what does (.+?) mean(?: here)?",q)
         if recall and recall[1] in self.context_words:
             return f"Here, {recall[1]} means {self.context_words[recall[1]]}."
-        greet = re.search(r"\bsay (?:hi|hello|hey) to (?:my |your )?([a-z'-]+)$",q)
+        greet = re.search(
+            r"\b(?:say (?:hi|hello|hey) to|greet) (?:my |your |our )?"
+            r"(?:(?:(?:best |good )?friend|brother|sister|cousin|mom|dad|aunt|uncle|partner|grandma|grandpa)"
+            r"(?: named| called)?[, ]+)?([^\W\d_][\w'-]*)(?: please)?$", q)
+        if greet and greet[1] in {"and", "named", "called", "please"}:
+            greet = None
         if greet:
             self.visitor=greet[1].title()
             return f"Hello, {self.visitor}! It's nice to meet you."
@@ -115,7 +122,7 @@ class Conversation:
                     name=self.visitor
             self.visitor=name.title()
             if re.search(r"\b(see|eyes|sight|camera)\b",words):
-                return f"I can't see you, {self.visitor}. I only know what you type here."
+                return f"I can't see you, {self.visitor}. I only know what the user types here."
             if re.search(r"\b(sweet|kind|cute|nice|lovely|adorable)\b",words):
                 return f"Thank you, {self.visitor}! I'm glad you're here."
             return f"Hi, {self.visitor}! You said, '{words}'. Can you tell me more?"
@@ -136,7 +143,18 @@ class Conversation:
             if ("trait","love") in self.concepts.infer("hug"):
                 return "A hug! You taught me that's how you show love. Hugs back!"
             return "Hey! That feels like a hug. Thank you!"
-        if re.fullmatch(r"(?:how (?:do you feel|are you(?: feeling| doing)?)|what(?:'s| is) your mood)(?: today| right now| now)?",q):
+        # Strip direct address only for mood questions, never for names in lessons.
+        names = {name for name, edges in self.concepts.graph.items()
+                 if (name, "kind", "term of endearment", 1) in edges}
+        address = r"girl+(?:y+)?|girlie|friend|xembra|bb bean bird"
+        if names:
+            address += "|" + "|".join(re.escape(name) for name in sorted(names,key=len,reverse=True))
+        address = "(?:" + address + ")"
+        checkin = " ".join(text.lower().split()).rstrip("!?., ")
+        checkin = re.sub(r"^(?:hey[, ]+)?" + address + r"[,!? ]+", "", checkin)
+        checkin = re.sub(r"[,!? ]+" + address + r"$", "", checkin)
+        checkin = social_phrase(checkin)
+        if re.fullmatch(r"(?:how (?:do you feel|are you(?: feeling| doing)?)|what(?:'s| is) your mood)(?: today| right now| now)?",checkin):
             return f"I'm feeling {mood} right now."
         if re.fullmatch(r"(?:do you (?:really |still )?(?:love|like|care about) me(?: too)?|love me)",q):
             if bond < .4:
@@ -160,6 +178,9 @@ class Conversation:
             return "Hey! How's your day going?"
 
     def reply(self, text, memory, mood, reaction, bond=0.5, math_checked=False):
+        # Preserve real capability statements like "Xembra can sing".
+        text = re.sub(r"^\s*xembra[,\s]+(?=(?:can|could|would|will)\s+you\b)", "", text, flags=re.I)
+
         if not math_checked:
             result=self.mind.inspect(text)
             if result is not None:
@@ -280,3 +301,4 @@ class Conversation:
         self.history.extend([{"role":"user","content":text[:500]}, {"role":"assistant","content":answer[:500]}])
         self.history = self.history[-10:]
         return answer
+

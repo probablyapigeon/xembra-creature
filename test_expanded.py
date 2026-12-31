@@ -56,7 +56,7 @@ def check():
         c.concepts.db.close()
         c=Conversation(db)
         assert c.mind.dynamics.snapshot()==saved
-        assert not c.mind.dynamics.buffer and not c.mind.dynamics.auto
+        assert not c.mind.dynamics.buffer and c.mind.dynamics.auto
         state=json.loads(c.concepts.db.execute("select data from united_state").fetchone()[0])
         assert "violet feather" not in json.dumps(state)
         del state["dynamics"]
@@ -75,3 +75,4 @@ def check():
 
 if __name__=="__main__":
     check()
+

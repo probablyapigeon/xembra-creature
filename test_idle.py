@@ -14,7 +14,8 @@ def check():
         clock = d.clock
         say = lambda q: c.reply(q, {}, "calm", None)
         try:
-            assert not d.auto
+            assert d.auto
+            say("/auto off")
             assert clock.step()=="Auto off."
             say("/auto on")
             say("Sunshine makes me happy")
@@ -37,7 +38,8 @@ def check():
             clock.step()
             assert "Low energy" in clock.status
             journal=Mock()
-            clock.interval=.002
+            clock.interval=clock.dream_interval=.01
+            clock.quiet=0
             entered=Event()
             def line(prompt):
                 assert entered.wait(3)
@@ -48,7 +50,7 @@ def check():
             journal.save.side_effect=record
             with patch("sys.stdin.isatty",return_value=True), patch("builtins.input",line):
                 assert read_turn(d,">",journal)=="my unsent line"
-            assert journal.save.call_count==10 and clock.count==12
+            assert journal.save.call_count>=10 and d.sleeping and clock.count>=12
             assert m.turns==turns and len(clock.events)==10
             mood=m.e["mood"]
             assert 50<mood<95
@@ -61,7 +63,8 @@ def check():
         c=Conversation(path)
         try:
             assert c.mind.e["mood"]==mood
-            assert not c.mind.dynamics.auto and c.mind.turns==turns
+            assert c.mind.dynamics.auto and c.mind.turns==turns
+            assert "soft dream" in say("/dreams")
             assert c.mind.feedback.associations()["sunshine"]=="happy"
         finally:
             c.concepts.db.close()
