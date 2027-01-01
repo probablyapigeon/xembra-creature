@@ -71,6 +71,8 @@ class Dynamics:
         self.m.dream.state["mode"] = self.m.identity.state["sleep_state"] = mode
         if self.sync_terminal:
             self.sync_terminal(mode)
+        if hasattr(self,'research_sleep'):
+            self.research_sleep(self.sleeping)
 
     def dream_once(self):
         from xembra_sleep import process_dream_state
@@ -306,4 +308,3 @@ class Dynamics:
                 "dream_style":{"softness":.8,"symbolism":.6,"surrealism":.7}})
             desc=dream_surrealism_layer.DreamSurrealismLayer().expand(m.dream.express())
             return f"{desc} Symbolism {style['symbolism']:.2f}."
-

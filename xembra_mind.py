@@ -188,6 +188,8 @@ class Mind:
         if q in ("/identity","/personality"):
             return " | ".join(f"{k} {v:.1f}" for k,v in self.personality.traits.items())+f" | warmth {i['traits']['warmth']:.2f} | entropy {i['entropy']:.2f}"
         if q in ("/goals","what are your goals","what do you want to do"):
+            if hasattr(self,'research') and self.research.goal():
+                return 'Research: '+self.research.goal()
             return ", ".join(self.goals.state["active_goals"]) or "I haven't settled on a goal yet."
         if q in ("/world","where are we","describe our surroundings"):
             return "Based on this conversation: "+self.world.describe()
@@ -299,4 +301,3 @@ class Mind:
             if ask:
                 return ask+"?"
         return reaction
-

@@ -85,6 +85,8 @@ class Conversation:
         self.concepts.feedback=self.mind.feedback
         self.mind.wiki.concepts=self.concepts
         self.mind.dream_concepts=self.concepts
+        from xembra_linguistics import Language
+        self.language = Language(self.mind)
         self.history = []
         self.policy = ConversationPolicy()
         self.feeling = None
@@ -181,6 +183,16 @@ class Conversation:
         # Preserve real capability statements like "Xembra can sing".
         text = re.sub(r"^\s*xembra[,\s]+(?=(?:can|could|would|will)\s+you\b)", "", text, flags=re.I)
 
+        if hasattr(self,'peer_learning'):
+            reply = self.peer_learning.command(text)
+            if reply is not None:
+                return reply
+        if text.strip().startswith('/'):
+            result = self.language.command(text)
+            if result is not None:
+                return result
+        else:
+            self.language.last = None
         if not math_checked:
             result=self.mind.inspect(text)
             if result is not None:
@@ -194,6 +206,8 @@ class Conversation:
             return "Qwen on." if self.enabled else "Native conversation on. Qwen off."
         if text.lower().strip().startswith("/forget "):
             key=text.strip()[8:].strip().lower().rstrip("?.!")
+            self.language.bank.remove(key)
+            self.language.command("/language-reset")
             self.mind.dynamics.forget(key)
             self.mind.feedback.forgotten(key)
             self.history.clear()
@@ -255,6 +269,10 @@ class Conversation:
                     self.mind.dynamics.learned(word)
             if not self.enabled:
                 answer = self.native.after(text,memory,answer)
+        if not answer and not self.enabled and conversational:
+            answer = self.language.answer(text,memory)
+            if answer:
+                source = "language"
         if not answer and not self.enabled and (text.strip().endswith("?") or re.match(
                 r"(?i)^\s*(how|what|why|who|where|when|which|do|does|did|can|could|would|are|is)\b",text)):
             source="clarify"
@@ -294,6 +312,8 @@ class Conversation:
             answer=self.policy.fallback(text,reaction)
         answer = answer or reaction or "Can you tell me a little more?"
         if conversational:
+            if self.mind.feedback.turn.route not in ("definition","lesson") and " means " not in text.lower():
+                self.language.bank.save("conversation",text)
             answer=self.mind.feedback.finish(self.concepts,source,answer)
             self.mind.dynamics.clock.audit(source,answer)
             self.mind.reflection.observe(answer,source)
@@ -301,4 +321,3 @@ class Conversation:
         self.history.extend([{"role":"user","content":text[:500]}, {"role":"assistant","content":answer[:500]}])
         self.history = self.history[-10:]
         return answer
-

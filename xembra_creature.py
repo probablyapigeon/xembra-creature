@@ -78,9 +78,12 @@ topic_interest = {
     "philosophy": 0
 }
 
+from xembra_bridge import profile, Bridge
+pair_root = profile()
+legacy_path = pair_root/'creature_memory.json' if pair_root else 'creature_memory.json'
 # Load memory file if exists
 try:
-    with open("creature_memory.json", "r") as f:
+    with open(legacy_path, "r") as f:
         long_term_memory = json.load(f)
 except:
     long_term_memory = {}
@@ -149,17 +152,13 @@ def play_voice_sound(profile):
 # -----------------------------
 import sys
 
-_voice = None
+from xembra_speech import play as play_speech
 
 def speak(text, mood):
-    global _voice
     if not sys.stdin.isatty():
         return
     try:
-        if _voice is None:
-            from win32com.client import Dispatch
-            _voice = Dispatch("SAPI.SpVoice")
-        _voice.Speak(str(text), 16)  # Speak plain text, including user-taught words.
+        play_speech(text)
     except Exception as error:
         print("Speech unavailable:", error)
 
@@ -367,7 +366,7 @@ def store_memory(user_input):
             long_term_memory[w]["last_seen"] = time.time()
 
     # Save to file
-    with open("creature_memory.json", "w") as f:
+    with open(legacy_path, "w") as f:
         json.dump(long_term_memory, f, indent=4)
 
 # -----------------------------
@@ -424,7 +423,7 @@ def memory_decay():
         del long_term_memory[w]
 
     # Save updated memory
-    with open("creature_memory.json", "w") as f:
+    with open(legacy_path, "w") as f:
         json.dump(long_term_memory, f, indent=4)
 
 
@@ -2065,7 +2064,7 @@ WORD_MEANINGS = {}
 
 from xembra_language import Conversation
 from xembra_reading import chat_line, ignored, passage
-conversation = Conversation()
+conversation = Conversation(pair_root/'concepts.sqlite3') if pair_root else Conversation()
 conversation.mind.attach(personality=personality,relationship=relationship,attachment=attachment_state,identity=identity)
 mood=conversation.mind.mood
 curiosity=conversation.mind.e["curiosity"]
@@ -2200,7 +2199,11 @@ def generate_reaction(user_input, novelty_score):
 from xembra_idle import read_turn
 from xembra_journal import Journal
 journal = Journal(sys.stdin.isatty())
-journal.emit("Xembra (•‿•): Hello... I'm awake.")
+bridge = Bridge(pair_root,conversation,journal,speak) if pair_root else None
+if bridge:
+    journal.emit(f"Xembra {bridge.name} | /talk Story | /explore Research | /research Notes | /duet | /access | /peers | /stop")
+else:
+    journal.emit("Xembra (•‿•): Hello... I'm awake.")
 
 def add_candidate(candidates, module_name, text):
     """Add a reaction candidate if cooldown allows."""
@@ -2228,13 +2231,26 @@ def novelty_reaction(score):
 # -----------------------------
 # MAIN LOOP
 # -----------------------------
-journal.emit("Xembra | Final Xembra | Qwen off | /wiki TOPIC | /flow | /focus | /systems | /mind | /engines | /math | /steps | /help | /paste then /end | /summary | /clear notes | /words | /memory | /forget NAME | /chat on | bye")
-if journal.enabled:
-    print(journal.status())
-print("Auto", "on" if conversation.mind.dynamics.auto else "off", "| /sleep /wake /dreams /dreamwhy /dreamphysics /auto off")
+import xembra_menu
+
+def terminal_status():
+    d = conversation.mind.dynamics
+    return xembra_menu.status(conversation.enabled, d.auto, journal.enabled, d.sleeping)
+
+journal.emit("Final Xembra  |  " + terminal_status())
+print("/ Menu    /all All commands    /find WORD Search    bye Exit")
+print("/logs Log controls    /language XC learning    /xc off Pause chat learning")
 while True:
-    user_input = read_turn(conversation.mind.dynamics, "\nYou: ", journal)
+    user_input = bridge.read() if bridge and sys.stdin.isatty() else read_turn(conversation.mind.dynamics, "\nYou: ", journal)
     if journal.receive(user_input):
+        continue
+    conversation.language.bank.capture = journal.enabled
+    if user_input.strip().lower().split(' ',1)[0] in ('/bridge','/send','/talk','/stop','/share','/duet','/peer','/explore','/access','/known','/research'):
+        print(bridge.command(user_input) if bridge else "Open Start Xembra Pair.cmd for two separate profiles.")
+        continue
+    menu = xembra_menu.display(user_input, terminal_status())
+    if menu is not None:
+        print(menu)
         continue
     # Keep the original journal line. Reading a dream should not wake the
     # creature, advance a turn, or make the command a new focus word.
@@ -2413,5 +2429,3 @@ while True:
         trigger_cooldown(best[0])
 
     apply_cooldowns()
-
-
